@@ -15,6 +15,7 @@ const SMS_DEFAULT = { apn:'metfone', ip:'208.122.29.50', port:'443', interval:'1
 export default function GPSDevices() {
   const { data:devices, setData:setDevices, loading } = useApi(api.devices.list)
   const { data:vehicles, setData:setVehicles } = useApi(api.vehicles.list)
+  const { data:drivers,  setData:setDrivers  } = useApi(api.drivers.list)
   const confirm = useConfirm()
   const toast   = useToast()
 
@@ -80,6 +81,16 @@ export default function GPSDevices() {
           status:  'offline', speed:0, battery:100, signal:5, lat:0, lng:0,
         })
         setVehicles(p => [v, ...p])
+      }
+
+      // A typed driver name also shows up on the Drivers page — register
+      // them there automatically, unless someone with that name already exists.
+      const driverName = quick.driver.trim()
+      if (driverName && !drivers.some(d => d.name.trim().toLowerCase() === driverName.toLowerCase())) {
+        try {
+          const d = await api.drivers.create({ name: driverName, vehicle: quick.plate.trim() || 'Unassigned' })
+          setDrivers(p => [...p, d])
+        } catch { /* non-critical — device/vehicle creation still proceeds */ }
       }
       const r = await api.devices.create({
         imei:            quick.imei,
@@ -315,7 +326,7 @@ export default function GPSDevices() {
                         <div style={fieldLabel}>Number plate</div>
                         <input
                           value={quick.plate}
-                          onChange={e => setQuick(q => ({ ...q, plate: e.target.value }))}
+                          onChange={e => setQuick(q => ({ ...q, plate: e.target.value.toUpperCase() }))}
                           onKeyDown={quickKeyDown}
                           placeholder="e.g. 2AB-1234"
                           style={fieldInput}
