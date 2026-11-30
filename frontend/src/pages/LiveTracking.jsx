@@ -1270,6 +1270,13 @@ export default function LiveTracking() {
                         <Clock size={14} color={T.muted} style={{ flexShrink:0 }}/>
                         <span style={{ fontSize:12.5, color:T.muted }}>
                           {selected.last_update ? new Date(selected.last_update).toLocaleString() : '—'}
+                          {/* Ticks up live (via the same 1s `tick` that drives the status
+                              duration) so this reads as "9m ago" and keeps counting even
+                              between 5s data polls -- instead of looking frozen whenever
+                              the vehicle's last real GPS fix is a few minutes old. */}
+                          {selected.last_update && sinceLabel(selected.last_update) && (
+                            <span style={{ color:T.faint }}> &middot; {sinceLabel(selected.last_update)} ago</span>
+                          )}
                         </span>
                       </div>
                     </div>
