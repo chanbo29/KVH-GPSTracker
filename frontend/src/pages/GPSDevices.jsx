@@ -34,6 +34,7 @@ export default function GPSDevices() {
   const [quick,      setQuick]      = useState(QUICK_BLANK)
   const [quickSaving, setQuickSaving] = useState(false)
   const [quickError,  setQuickError] = useState('')
+  const [quickCustomGroup, setQuickCustomGroup] = useState(false)
 
   /* Looks up the driver assigned to whichever vehicle currently holds this device's IMEI. */
   /* This is computed live from the Vehicles list rather than the device's own `vehicle` field, */
@@ -295,43 +296,72 @@ export default function GPSDevices() {
             )}
 
             {/* ── Inline quick-add: optional new-vehicle fields ─── */}
-            {!loading && (
-              <tr style={{ background:'#EFF6FF', borderBottom:'1px solid #E2E8F0' }}>
-                <td/>
-                <td colSpan={5} style={{ padding:'0 16px 12px' }}>
-                  <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
-                    <span style={{ fontSize:11.5, fontWeight:700, color:'#64748B', flexShrink:0 }}>New vehicle</span>
-                    <select
-                      value={quick.type}
-                      onChange={e => setQuick(q => ({ ...q, type: e.target.value }))}
-                      style={{ padding:'7px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', background:'white' }}
-                    >
-                      {TYPES.map(t => <option key={t}>{t}</option>)}
-                    </select>
-                    <input
-                      value={quick.plate}
-                      onChange={e => setQuick(q => ({ ...q, plate: e.target.value }))}
-                      onKeyDown={quickKeyDown}
-                      placeholder="Number plate"
-                      style={{ padding:'7px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', width:130 }}
-                    />
-                    <input
-                      value={quick.group}
-                      onChange={e => setQuick(q => ({ ...q, group: e.target.value }))}
-                      onKeyDown={quickKeyDown}
-                      list="quick-group-suggestions"
-                      placeholder="Group"
-                      style={{ padding:'7px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', width:150 }}
-                    />
-                    <datalist id="quick-group-suggestions">
-                      {[...new Set((vehicles||[]).map(v => v.group).filter(Boolean))].map(g => <option key={g} value={g}/>)}
-                    </datalist>
-                    <span style={{ fontSize:11, color:'#94A3B8' }}>Leave plate blank to just register the device</span>
-                  </div>
-                </td>
-                <td/>
-              </tr>
-            )}
+            {!loading && (() => {
+              const groupOptions = [...new Set(['Ungrouped', ...(vehicles||[]).map(v => v.group).filter(Boolean)])]
+              const fieldInput = { width:'100%', padding:'8px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', background:'white', boxSizing:'border-box' }
+              const fieldLabel = { fontSize:11, color:'#94A3B8', marginBottom:4 }
+              return (
+                <tr style={{ background:'#EFF6FF', borderBottom:'1px solid #E2E8F0' }}>
+                  <td/>
+                  <td colSpan={5} style={{ padding:'0 16px 14px' }}>
+                    <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:10, maxWidth:480 }}>
+                      <div>
+                        <div style={fieldLabel}>Vehicle type</div>
+                        <select value={quick.type} onChange={e => setQuick(q => ({ ...q, type: e.target.value }))} style={fieldInput}>
+                          {TYPES.map(t => <option key={t}>{t}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <div style={fieldLabel}>Number plate</div>
+                        <input
+                          value={quick.plate}
+                          onChange={e => setQuick(q => ({ ...q, plate: e.target.value }))}
+                          onKeyDown={quickKeyDown}
+                          placeholder="e.g. 2AB-1234"
+                          style={fieldInput}
+                        />
+                      </div>
+                      <div>
+                        <div style={fieldLabel}>Group</div>
+                        {quickCustomGroup ? (
+                          <div style={{ display:'flex', gap:6 }}>
+                            <input
+                              autoFocus
+                              value={quick.group}
+                              onChange={e => setQuick(q => ({ ...q, group: e.target.value }))}
+                              onKeyDown={quickKeyDown}
+                              placeholder="New group name"
+                              style={{ ...fieldInput, flex:1 }}
+                            />
+                            <button type="button"
+                              onClick={() => { setQuickCustomGroup(false); setQuick(q => ({ ...q, group: 'Ungrouped' })) }}
+                              title="Choose an existing group instead"
+                              style={{ padding:'0 10px', border:'1.5px solid #E2E8F0', borderRadius:8, background:'white', color:'#64748B', fontSize:13, cursor:'pointer' }}
+                            >×</button>
+                          </div>
+                        ) : (
+                          <select
+                            value={quick.group}
+                            onChange={e => {
+                              if (e.target.value === '__custom__') { setQuickCustomGroup(true); setQuick(q => ({ ...q, group: '' })) }
+                              else setQuick(q => ({ ...q, group: e.target.value }))
+                            }}
+                            style={fieldInput}
+                          >
+                            {groupOptions.map(g => <option key={g} value={g}>{g}</option>)}
+                            <option value="__custom__">+ New group…</option>
+                          </select>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ fontSize:11, color:'#94A3B8', marginTop:8 }}>
+                      Fill in a number plate to create this device's vehicle now — leave it blank to just register the device.
+                    </div>
+                  </td>
+                  <td/>
+                </tr>
+              )
+            })()}
 
             {loading ? (
               <SkeletonRows n={5} cols={['14%','22%','14%','14%','10%','10%','16%']}/>
