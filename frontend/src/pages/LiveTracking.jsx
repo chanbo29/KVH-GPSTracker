@@ -882,7 +882,7 @@ export default function LiveTracking() {
         <div style={{ flex:1, minWidth:0 }}>
           <div style={{ fontWeight:700, fontSize:13.5, color:T.navy, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
             {v.plate}
-            {v.name && <span style={{ fontWeight:500, color:T.muted }}> ({v.name})</span>}
+            {v.owner && v.owner !== 'Unassigned' && <span style={{ fontWeight:500, color:T.muted }}> · {v.owner}</span>}
           </div>
           <div style={{ fontSize:10.5, color:T.faint, marginTop:2 }}>
             {rowTimestamp(v.last_update) || 'No GPS signal'}
