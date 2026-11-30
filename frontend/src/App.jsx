@@ -63,6 +63,32 @@ const ADMIN_USER = {
   ],
 }
 
+/* ── Persistent login ────────────────────────────────────────────
+   Stored in localStorage (survives closing the browser/tab) with a
+   30-day expiry, instead of sessionStorage (which wiped the login the
+   moment the tab closed -- the "auto sign out" being fixed here). After
+   30 days of no fresh login, the saved session is treated as expired
+   and cleared, same end result as a sign-out. ──────────────────── */
+const SESSION_KEY  = 'kvh_session'
+const SESSION_DAYS = 30
+function saveSession(user) {
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ user, expiresAt: Date.now() + SESSION_DAYS * 86400000 }))
+  } catch {}
+}
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY)
+    if (!raw) return null
+    const { user, expiresAt } = JSON.parse(raw)
+    if (!expiresAt || Date.now() > expiresAt) { localStorage.removeItem(SESSION_KEY); return null }
+    return user
+  } catch { return null }
+}
+function clearSession() {
+  try { localStorage.removeItem(SESSION_KEY) } catch {}
+}
+
 // Pages that render full-screen (no Sidebar/Header) with their own
 // back-to-Menu button: every page built on the generic CarMaintPage.jsx
 // template, plus CmVehicleRoster (its own bespoke layout, but now
@@ -157,22 +183,19 @@ export default function App() {
   const [loginErr, setLoginErr] = useState('')
   const [loginBusy,setLoginBusy]= useState(false)
 
-  /* ── Restore session ───────────────────────────────────── */
+  /* ── Restore session (persists up to 30 days, not just this tab) ── */
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem('kvh_user')
-      if (saved) {
-        const u = JSON.parse(saved)
-        setUser(u)
-        setPage(firstPage(u))
-      }
-    } catch {}
+    const u = loadSession()
+    if (u) {
+      setUser(u)
+      setPage(firstPage(u))
+    }
   }, [])
 
   /* ── Persist session ───────────────────────────────────── */
   useEffect(() => {
-    if (user) sessionStorage.setItem('kvh_user', JSON.stringify(user))
-    else      sessionStorage.removeItem('kvh_user')
+    if (user) saveSession(user)
+    else      clearSession()
   }, [user])
 
   /* ── Responsive detection ──────────────────────────────── */
@@ -191,7 +214,7 @@ export default function App() {
         if (fresh.status === 'inactive') { handleLogout(); return }
         setUser(prev => {
           const next = { ...prev, permissions: fresh.permissions ?? prev.permissions, name: fresh.name ?? prev.name }
-          sessionStorage.setItem('kvh_user', JSON.stringify(next))
+          saveSession(next)
           return next
         })
         if (!canAccess(fresh, page)) setPage(firstPage(fresh))
@@ -245,7 +268,7 @@ export default function App() {
   const handleLogout = useCallback(() => {
     setUser(null)
     setPage('dashboard')
-    sessionStorage.removeItem('kvh_user')
+    clearSession()
   }, [])
 
   /* ── Navigate with guard ───────────────────────────────── */
