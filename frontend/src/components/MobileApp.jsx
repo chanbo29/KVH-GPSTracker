@@ -504,12 +504,18 @@ function TrackingScreen() {
   const myMarker=useRef(null); const myAccuracy=useRef(null)
   const [locating,setLocating]=useState(false)
   const [locErr,setLocErr]=useState('')
-  const mkIcon=(status,initial)=>{
-    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="${sc(status)}" stroke="white" stroke-width="2"/><text x="15" y="20" font-family="system-ui" font-size="13" font-weight="700" fill="white" text-anchor="middle">${initial}</text></svg>`
+  const mkIcon=(status,course=0)=>{
+    const size=status==='moving'?28:22
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24">
+      <g transform="rotate(${course} 12 12)">
+        <path d="M12 2L4.5 20.29L5.21 21L12 18L18.79 21L19.5 20.29Z"
+          fill="${sc(status)}" stroke="white" stroke-width="1.6" stroke-linejoin="round"/>
+      </g>
+    </svg>`
     return{
       url:'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg),
-      scaledSize:new window.google.maps.Size(30,30),
-      anchor:new window.google.maps.Point(15,15),
+      scaledSize:new window.google.maps.Size(size,size),
+      anchor:new window.google.maps.Point(size/2,size/2),
     }
   }
   const initMap=()=>{
@@ -537,10 +543,11 @@ function TrackingScreen() {
       const pos={lat:v.lat,lng:v.lng}
       if(marks.current[v.imei]){
         marks.current[v.imei].setPosition(pos)
+        marks.current[v.imei].setIcon(mkIcon(vStatus(v), v.course||0))
         bubbles.current[v.imei]?.update(pos, mkMobileBubbleHtml(v))
         return
       }
-      const m=new window.google.maps.Marker({position:pos,map:gmap.current,icon:mkIcon(vStatus(v),dName(v).charAt(0).toUpperCase()),title:dName(v)+' · '+v.plate})
+      const m=new window.google.maps.Marker({position:pos,map:gmap.current,icon:mkIcon(vStatus(v),v.course||0),title:dName(v)+' · '+v.plate})
       m.addListener('click',()=>{setSel(v);setSheet(false)})
       marks.current[v.imei]=m
       const LabelCls=getMobileLabelClass()
