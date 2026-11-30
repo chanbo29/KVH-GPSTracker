@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  Car, Truck, Bus, Bike, Navigation, Wifi, WifiOff, Battery, Gauge,
+  Car, Navigation, Wifi, WifiOff, Battery, Gauge,
   MapPin, X, RefreshCw, Users, Search,
   ChevronLeft, ChevronRight, ChevronDown, User, Layers, Clock,
 } from 'lucide-react'
+import carIconUrl   from '../assets/vehicle-icons/car.png'
+import motorIconUrl from '../assets/vehicle-icons/motor.png'
 import { api } from '../api/client.js'
 import { loadGoogleMaps } from '../lib/googleMapsLoader.js'
 import { MarkerClusterer } from '@googlemaps/markerclusterer'
@@ -190,12 +191,14 @@ const clusterRenderer = {
 // (below) wraps it in a positioned, animated container with a pointer tail
 // — it deliberately does NOT use google.maps.InfoWindow, whose fixed white
 // chrome and oversized default close button can't be restyled away.
-// Which lucide icon represents each vehicle type, rendered to a raw SVG
-// string so it can be dropped straight into the floating label's HTML.
-const TYPE_ICON = { Truck, Bus, Motorcycle: Bike }
-function typeIconSvg(type, color) {
-  const Icon = TYPE_ICON[type] || Car
-  return renderToStaticMarkup(<Icon size={12} color={color} strokeWidth={2.4}/>)
+// Which custom icon represents each vehicle type. Only "Motor" gets the
+// motorcycle silhouette — every other type (Car, and any custom type
+// someone adds) falls back to the car silhouette. Rendered as a CSS mask
+// so the status color still tints the shape, same as the old dot did.
+function typeIconHtml(type, color) {
+  const url = (type || '').toLowerCase() === 'motor' ? motorIconUrl : carIconUrl
+  const mask = `-webkit-mask-image:url('${url}');mask-image:url('${url}');-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;`
+  return `<span style="display:inline-block;width:13px;height:13px;background-color:${color};${mask}"></span>`
 }
 
 function mkInfoHtml(v) {
@@ -213,7 +216,7 @@ function mkInfoHtml(v) {
   // without opening the card.
   return `
       <div style="display:flex;align-items:center;gap:6px;white-space:nowrap">
-        <span class="${ds==='moving'?'kvh-dot-live':''}" style="display:flex;align-items:center;justify-content:center;border-radius:50%;flex-shrink:0;line-height:0">${typeIconSvg(v.type, s.dot)}</span>
+        <span class="${ds==='moving'?'kvh-dot-live':''}" style="display:flex;align-items:center;justify-content:center;border-radius:50%;flex-shrink:0;line-height:0">${typeIconHtml(v.type, s.dot)}</span>
         <span style="font-size:12px;font-weight:800;color:#0F172A;letter-spacing:-.1px">${v.plate || ''}</span>
         ${v.owner && v.owner !== 'Unassigned' ? `<span style="font-size:11px;font-weight:600;color:#475569">${v.owner}</span>` : ''}
         <span style="font-size:11.5px;font-weight:800;color:${s.color}">(${info})</span>

@@ -17,9 +17,8 @@ const B = '#1B6BB5', G = '#059669', R = '#DC2626', A = '#D97706', NAVY = '#0F172
    (Add Vehicle CTA, modal header strip) so it stays distinct from status colors above. */
 const AMBER = '#F2A93B', AMBER_DARK = '#1A1306', AMBER_TINT = '#FEF3E2'
 const BORDER   = '1px solid #E2E8F0'
-const TYPES    = ['Sedan','SUV','Truck','Van','Motorcycle','Bus','Other']
 const PROTOCOLS= ['GT06','TK103','H02','GT02','Other']
-const BLANK    = { name:'', type:'Sedan', plate:'', driver:'', imei:'', sim_number:'', protocol:'GT06', group:'Ungrouped' }
+const BLANK    = { name:'', type:'Car', plate:'', driver:'', imei:'', sim_number:'', protocol:'GT06', group:'Ungrouped' }
 
 /* ── Status helpers ─────────────────────────────────────── */
 const sColor = s => s==='moving'?G:s==='stopped'?A:'#94A3B8'
@@ -184,6 +183,7 @@ export default function Vehicles({ onNavigate }) {
   const [editId, setEditId] = useState(null)   // lookup value for the update URL: the vehicle's ORIGINAL imei, or its vehicle_id when it has no imei yet
   const [editVehicleId, setEditVehicleId] = useState(null)   // the vehicle's permanent vehicle_id — used to match it back up in local state after saving
   const [saving, setSaving] = useState(false)
+  const [typeCustom, setTypeCustom] = useState(false)   // true while the Vehicle Type field shows a free-text box for a brand-new type
 
   const fld  = (k,v) => setForm(f=>({...f,[k]:v}))
   const fmtSIM = raw => {
@@ -216,6 +216,9 @@ export default function Vehicles({ onNavigate }) {
     return mS && mF && mG && mM
   }),[vehicles,search,filter,gpsFilter,maintFilter,maintLogs])
 
+  /* ── Vehicle Type options — Car and Motor by default, plus any custom type already used on the fleet ── */
+  const typeOptions = useMemo(() => [...new Set(['Car', 'Motor', ...(vehicles||[]).map(v=>v.type).filter(Boolean)])], [vehicles])
+
   /* ── IMEIs already linked to another vehicle (excludes the one being edited) ── */
   const usedImeis = useMemo(() => new Set(
     vehicles
@@ -224,20 +227,21 @@ export default function Vehicles({ onNavigate }) {
   ), [vehicles, editId])
 
   /* ── Modals ─────────────────────────────────────────── */
-  const openAdd  = ()  => { setForm(BLANK); setEditId(null); setEditVehicleId(null); setModal('add') }
+  const openAdd  = ()  => { setForm(BLANK); setEditId(null); setEditVehicleId(null); setTypeCustom(false); setModal('add') }
   useEffect(() => {
     if (sessionStorage.getItem('kvh_menu_add') === 'vehicles') { sessionStorage.removeItem('kvh_menu_add'); openAdd() }
   }, [])
   const openEdit = v   => {
     const dev = devices.find(d=>d.imei===v.imei)
-    setForm({ name:v.name||'', type:v.type||'Sedan', plate:v.plate||'', driver:v.owner||'', imei:v.imei||'', sim_number:dev?.sim_number||'', protocol:dev?.protocol||'GT06', group:v.group||'Ungrouped' })
+    setForm({ name:v.name||'', type:v.type||'Car', plate:v.plate||'', driver:v.owner||'', imei:v.imei||'', sim_number:dev?.sim_number||'', protocol:dev?.protocol||'GT06', group:v.group||'Ungrouped' })
     // Backend looks vehicles up by IMEI, not vehicle_id — but a vehicle with no
     // device attached has no IMEI to look up by, so fall back to its vehicle_id.
     setEditId(v.imei || v.vehicle_id)
     setEditVehicleId(v.vehicle_id)
+    setTypeCustom(false)
     setModal('edit')
   }
-  const close = () => { setModal(null); setForm(BLANK); setEditId(null); setEditVehicleId(null) }
+  const close = () => { setModal(null); setForm(BLANK); setEditId(null); setEditVehicleId(null); setTypeCustom(false) }
 
   /* ── Save ───────────────────────────────────────────── */
   const save = async () => {
@@ -492,7 +496,24 @@ export default function Vehicles({ onNavigate }) {
                 </div>
                 <Field label="Number Plate *"><FInput value={form.plate} onChange={v=>fld('plate',v)} placeholder="e.g. ភ-1234"/></Field>
                 <Field label="Vehicle Type">
-                  <FSelect value={form.type} onChange={v=>fld('type',v)}>{TYPES.map(t=><option key={t}>{t}</option>)}</FSelect>
+                  {typeCustom ? (
+                    <div style={{ display:'flex', gap:8 }}>
+                      <div style={{ flex:1 }}><FInput value={form.type} onChange={v=>fld('type',v)} placeholder="New vehicle type"/></div>
+                      <button type="button"
+                        onClick={() => { setTypeCustom(false); fld('type','Car') }}
+                        title="Choose an existing type instead"
+                        style={{ padding:'0 14px', border:'1.5px solid #E2E8F0', borderRadius:11, background:'#FAFAFA', color:'#64748B', fontSize:14, cursor:'pointer' }}
+                      >×</button>
+                    </div>
+                  ) : (
+                    <FSelect value={form.type} onChange={v=>{
+                      if (v === '__custom__') { setTypeCustom(true); fld('type','') }
+                      else fld('type', v)
+                    }}>
+                      {typeOptions.map(t=><option key={t} value={t}>{t}</option>)}
+                      <option value="__custom__">+ New type…</option>
+                    </FSelect>
+                  )}
                 </Field>
                 <Field label="Group">
                   <FInput value={form.group} onChange={v=>fld('group',v)} placeholder="e.g. Delivery, Staff Cars" list="vehicle-group-suggestions"/>

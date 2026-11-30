@@ -7,9 +7,9 @@ import { useConfirm, useToast } from '../components/ui/UIProvider.jsx'
 
 const B='#1B6BB5', G='#059669', R='#DC2626', A='#D97706'
 const PROTOCOLS = ['GT06','TK103','H02','GT02','Other']
-const TYPES = ['Sedan','SUV','Truck','Van','Motorcycle','Bus','Other']
+const TYPES = ['Car','Motor']
 const BLANK = { imei:'', model:'GPS', sim_number:'', vehicle:'', protocol:'GT06', gps_status:'offline' }
-const QUICK_BLANK = { imei:'', sim_number:'', protocol:'GT06', driver:'', type:'Sedan', plate:'', group:'Ungrouped' }
+const QUICK_BLANK = { imei:'', sim_number:'', protocol:'GT06', driver:'', type:'Car', plate:'', group:'Ungrouped' }
 const SMS_DEFAULT = { apn:'metfone', ip:'208.122.29.50', port:'443', interval:'10' }
 
 export default function GPSDevices() {
@@ -36,6 +36,7 @@ export default function GPSDevices() {
   const [quickSaving, setQuickSaving] = useState(false)
   const [quickError,  setQuickError] = useState('')
   const [quickCustomGroup, setQuickCustomGroup] = useState(false)
+  const [quickCustomType,  setQuickCustomType]  = useState(false)
 
   /* Looks up the driver assigned to whichever vehicle currently holds this device's IMEI. */
   /* This is computed live from the Vehicles list rather than the device's own `vehicle` field, */
@@ -104,6 +105,8 @@ export default function GPSDevices() {
       })
       setDevices(p => [...p, r])
       setQuick(QUICK_BLANK)
+      setQuickCustomType(false)
+      setQuickCustomGroup(false)
       toast(makeVehicle ? 'Device and vehicle added' : 'Device added', 'success')
     } catch (e) {
       let msg = e.message || 'Failed to add device.'
@@ -309,6 +312,7 @@ export default function GPSDevices() {
             {/* ── Inline quick-add: optional new-vehicle fields ─── */}
             {!loading && (() => {
               const groupOptions = [...new Set(['Ungrouped', ...(vehicles||[]).map(v => v.group).filter(Boolean)])]
+              const typeOptions  = [...new Set([...TYPES, ...(vehicles||[]).map(v => v.type).filter(Boolean)])]
               const fieldInput = { width:'100%', padding:'8px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', background:'white', boxSizing:'border-box' }
               const fieldLabel = { fontSize:11, color:'#94A3B8', marginBottom:4 }
               return (
@@ -318,9 +322,35 @@ export default function GPSDevices() {
                     <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:10, maxWidth:480 }}>
                       <div>
                         <div style={fieldLabel}>Vehicle type</div>
-                        <select value={quick.type} onChange={e => setQuick(q => ({ ...q, type: e.target.value }))} style={fieldInput}>
-                          {TYPES.map(t => <option key={t}>{t}</option>)}
-                        </select>
+                        {quickCustomType ? (
+                          <div style={{ display:'flex', gap:6 }}>
+                            <input
+                              autoFocus
+                              value={quick.type}
+                              onChange={e => setQuick(q => ({ ...q, type: e.target.value }))}
+                              onKeyDown={quickKeyDown}
+                              placeholder="New type"
+                              style={{ ...fieldInput, flex:1 }}
+                            />
+                            <button type="button"
+                              onClick={() => { setQuickCustomType(false); setQuick(q => ({ ...q, type: 'Car' })) }}
+                              title="Choose an existing type instead"
+                              style={{ padding:'0 10px', border:'1.5px solid #E2E8F0', borderRadius:8, background:'white', color:'#64748B', fontSize:13, cursor:'pointer' }}
+                            >×</button>
+                          </div>
+                        ) : (
+                          <select
+                            value={quick.type}
+                            onChange={e => {
+                              if (e.target.value === '__custom__') { setQuickCustomType(true); setQuick(q => ({ ...q, type: '' })) }
+                              else setQuick(q => ({ ...q, type: e.target.value }))
+                            }}
+                            style={fieldInput}
+                          >
+                            {typeOptions.map(t => <option key={t} value={t}>{t}</option>)}
+                            <option value="__custom__">+ New type…</option>
+                          </select>
+                        )}
                       </div>
                       <div>
                         <div style={fieldLabel}>Number plate</div>
