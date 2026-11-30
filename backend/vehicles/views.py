@@ -150,19 +150,28 @@ class VehicleViewSet(viewsets.ModelViewSet):
             satellites = d['satellites'],
             timestamp  = log_timestamp,
         )
-        # A vehicle only flips to 'stopped' after holding a low speed for a
-        # sustained stretch (STOP_GRACE_SECONDS), not on every single slow
-        # ping -- a red light, a sharp turn, or heavy traffic would otherwise
-        # flicker the status between moving/stopped on the map. While within
-        # the grace window the vehicle is still reported as 'moving'; once
-        # the window is cleared, status_since is backdated to the moment the
-        # slow-down actually started, so "stopped for ..." on the frontend is
-        # accurate rather than starting from right now.
+        # A vehicle holding a merely SLOW speed (1-5 km/h -- traffic,
+        # creeping forward, a sharp turn) only flips to 'stopped' after
+        # sustaining that for STOP_GRACE_SECONDS, to avoid flickering the
+        # map between moving/stopped. But an exact 0 km/h reading is
+        # unambiguous -- the device isn't moving at all -- so that one
+        # flips to 'stopped' immediately, no grace period needed. While
+        # within the grace window the vehicle is still reported as
+        # 'moving'; once the window is cleared (or speed hits exactly 0),
+        # status_since is backdated to when the slow-down actually started,
+        # so "stopped for ..." on the frontend is accurate rather than
+        # starting from right now.
         now = timezone.now()
+        is_zero = d['speed'] == 0
         is_slow = d['speed'] <= 5
         update_fields = {'battery': d['battery'], 'signal': d['signal']}
 
-        if is_slow:
+        if is_zero:
+            if vehicle.status == 'moving':
+                update_fields['status'] = 'stopped'
+                update_fields['status_since'] = vehicle.slow_since or now
+            update_fields['slow_since'] = None
+        elif is_slow:
             if vehicle.status == 'moving':
                 slow_since = vehicle.slow_since or now
                 elapsed = (now - slow_since).total_seconds()
