@@ -109,6 +109,15 @@ class VehicleSerializer(serializers.ModelSerializer):
             return 'offline'
         elapsed = timezone.now() - log.timestamp
         if elapsed <= datetime.timedelta(minutes=OFFLINE_TIMEOUT_MINUTES):
+            # An exact 0 km/h reading is unambiguous, so show 'stopped'
+            # immediately from this one log even if the stored status
+            # column hasn't been flipped yet (receive_gps only re-evaluates
+            # status on the NEXT ping after this one -- without this check,
+            # a vehicle's very last reported speed of 0 would still display
+            # as 'moving' here until a further GPS fix arrives to correct
+            # it, which may be minutes or hours away).
+            if obj.status == 'moving' and log.speed == 0:
+                return 'stopped'
             return obj.status
         if elapsed >= datetime.timedelta(hours=24):
             return 'stopped_long'
