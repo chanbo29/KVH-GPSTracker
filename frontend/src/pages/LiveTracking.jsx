@@ -1168,126 +1168,103 @@ export default function LiveTracking() {
           </div>
         )}
 
-        {/* ── Selected vehicle card ─────────────────────── */}
+        {/* ── Selected vehicle dispatch ticket ─────────────────── */}
         {selected && (() => {
           const selDs = dispStatus(selected)
           const s = st(selDs)
           const hasDriver = selected.owner && selected.owner !== 'Unassigned'
+          const hasFix = selected.lat && parseFloat(selected.lat) !== 0
           return (
-            <div style={{ position:'absolute', bottom:20, right:20, zIndex:40, width:340, maxWidth:'calc(100vw - 360px)', animation:'kvhSlide .22s ease' }}>
-              <div style={{ background:'white', borderRadius:18, overflow:'hidden', boxShadow:'0 8px 40px rgba(0,0,0,.16)', border:'1px solid '+T.border }}>
+            <div style={{ position:'absolute', bottom:20, right:20, zIndex:40, width:324, maxWidth:'calc(100vw - 360px)', animation:'kvhSlide .22s ease' }}>
+              <div style={{ background:'white', borderRadius:14, overflow:'hidden', boxShadow:'0 10px 36px rgba(15,23,42,.18)', display:'flex' }}>
 
-                {/* Navy header */}
-                <div style={{ background:T.navy, padding:'14px 16px 12px' }}>
-                  <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+                {/* Status spine — the one accent this card spends its
+                    boldness on. It runs the full height and is the only
+                    place status color appears as a block, rather than
+                    tinting every section separately. */}
+                <div style={{ width:5, flexShrink:0, background:s.color }}/>
 
-                    {/* Avatar */}
-                    <div style={{ width:46, height:46, borderRadius:13, background:`${s.color}22`, border:`1.5px solid ${s.color}44`, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, fontSize:16, fontWeight:800, color:s.color, position:'relative' }}>
+                <div style={{ flex:1, minWidth:0, padding:'16px 18px' }}>
+
+                  {/* Identity row */}
+                  <div style={{ display:'flex', alignItems:'flex-start', gap:11 }}>
+                    <div style={{ width:38, height:38, borderRadius:10, background:T.bg, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, fontSize:13, fontWeight:800, color:T.navy }}>
                       {hasDriver
                         ? selected.owner.trim().split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase()
-                        : <Car size={22} color={s.color}/>
+                        : <Car size={18} color={T.navy}/>
                       }
-                      <div style={{ position:'absolute', bottom:-3, right:-3, width:12, height:12, borderRadius:'50%', background:s.dot, border:'2.5px solid '+T.navy }}/>
                     </div>
-
                     <div style={{ flex:1, minWidth:0 }}>
-                      {/* Driver name — primary */}
-                      <div style={{ color:'white', fontWeight:800, fontSize:16, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                        {hasDriver ? selected.owner : '— No driver assigned —'}
+                      <div style={{ color:T.navy, fontWeight:800, fontSize:15.5, letterSpacing:-.1, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                        {hasDriver ? selected.owner : 'No driver assigned'}
                       </div>
-                      {/* Car name + plate — secondary. minWidth:0 + ellipsis on the
-                          name/plate text (instead of letting it wrap) is what keeps this
-                          row on one line even when the plate + status pill are long. */}
-                      <div style={{ display:'flex', alignItems:'center', gap:6, marginTop:4, minWidth:0 }}>
-                        <Car size={11} color="rgba(255,255,255,.4)" style={{ flexShrink:0 }}/>
-                        <span style={{ color:'rgba(255,255,255,.5)', fontSize:12, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', minWidth:0 }}>{selected.name} · {selected.plate}</span>
-                        <span style={{ background:`${s.color}22`, color:s.color, fontSize:10, fontWeight:700, padding:'2px 8px', borderRadius:20, whiteSpace:'nowrap', flexShrink:0 }}>{s.label}{selDs !== 'moving' && sinceLabel(selected.status_since) ? ' · ' + sinceLabel(selected.status_since) : ''}</span>
+                      <div style={{ color:T.muted, fontSize:12, marginTop:1, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                        {selected.name} · {selected.plate}
                       </div>
                     </div>
-
                     <button onClick={()=>setSelected(null)}
-                      style={{ width:30, height:30, borderRadius:8, background:'rgba(255,255,255,.1)', border:'1px solid rgba(255,255,255,.12)', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:'rgba(255,255,255,.6)', flexShrink:0 }}>
-                      <X size={14}/>
+                      style={{ width:26, height:26, borderRadius:7, background:'none', border:'none', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:T.faint, flexShrink:0, marginTop:-2, marginRight:-4 }}>
+                      <X size={15}/>
                     </button>
                   </div>
-                </div>
 
-                {/* White content */}
-                <div style={{ padding:'14px 16px' }}>
-
-                  {/* Speed */}
-                  <div style={{ display:'flex', alignItems:'baseline', gap:6, padding:'10px 14px', background:selected.speed>0?T.greenL:T.greyL, borderRadius:12, marginBottom:12 }}>
-                    <Gauge size={16} color={selected.speed>0?T.green:T.grey}/>
-                    <span style={{ fontSize:32, fontWeight:900, color:selected.speed>0?T.green:T.muted, lineHeight:1 }}>{Math.round(selected.speed||0)}</span>
+                  {/* Speed — the hero number, baseline-set against the
+                      status word so the two read as one sentence rather
+                      than a separate tinted box. */}
+                  <div style={{ display:'flex', alignItems:'baseline', gap:7, marginTop:14 }}>
+                    <Gauge size={15} color={s.color} style={{ marginBottom:3 }}/>
+                    <span style={{ fontSize:34, fontWeight:800, color:T.navy, lineHeight:1, fontVariantNumeric:'tabular-nums' }}>{Math.round(selected.speed||0)}</span>
                     <span style={{ fontSize:13, color:T.muted }}>km/h</span>
-                    <span style={{ marginLeft:'auto', fontSize:12, color:T.muted }}>{selDs==='moving'?'En route':'Stationary'}</span>
+                    <span style={{ marginLeft:'auto', fontSize:12.5, fontWeight:700, color:s.color }}>
+                      {s.label}{selDs !== 'moving' && sinceLabel(selected.status_since) ? ' · ' + sinceLabel(selected.status_since) : ''}
+                    </span>
                   </div>
 
-                  {/* Battery + Signal */}
-                  <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:12 }}>
-                    <div style={{ padding:'10px 12px', background:T.bg, borderRadius:10, border:'1px solid '+T.border }}>
-                      <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:5 }}>
-                        <Battery size={13} color={selected.battery<20?T.red:T.green}/>
-                        <span style={{ fontSize:11, color:T.muted }}>Battery</span>
-                      </div>
-                      <div style={{ fontWeight:800, fontSize:20, color:selected.battery<20?T.red:T.navy }}>{selected.battery||0}%</div>
-                      <div style={{ height:3, background:T.border, borderRadius:2, marginTop:6 }}>
-                        <div style={{ height:'100%', width:`${selected.battery||0}%`, background:selected.battery<20?T.red:T.green, borderRadius:2 }}/>
-                      </div>
+                  <div style={{ height:1, background:T.border, margin:'14px 0' }}/>
+
+                  {/* Battery + signal — one inline line, not two boxes */}
+                  <div style={{ display:'flex', alignItems:'center', gap:14 }}>
+                    <div style={{ display:'flex', alignItems:'center', gap:6 }}>
+                      <Battery size={14} color={selected.battery<20?T.red:T.muted}/>
+                      <span style={{ fontSize:13.5, fontWeight:700, color:selected.battery<20?T.red:T.navy, fontVariantNumeric:'tabular-nums' }}>{selected.battery||0}%</span>
                     </div>
-                    <div style={{ padding:'10px 12px', background:T.bg, borderRadius:10, border:'1px solid '+T.border }}>
-                      <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:5 }}>
-                        <Wifi size={13} color={T.blue}/>
-                        <span style={{ fontSize:11, color:T.muted }}>Signal</span>
-                      </div>
-                      <div style={{ fontWeight:800, fontSize:20, color:T.navy }}>{selected.signal||0}<span style={{ fontSize:13, fontWeight:400, color:T.faint }}>/5</span></div>
-                      <div style={{ display:'flex', gap:2, marginTop:6 }}>
+                    <div style={{ width:1, height:14, background:T.border }}/>
+                    <div style={{ display:'flex', alignItems:'center', gap:6 }}>
+                      <Wifi size={14} color={T.muted}/>
+                      <div style={{ display:'flex', gap:2 }}>
                         {[1,2,3,4,5].map(i=>(
-                          <div key={i} style={{ flex:1, height:3, borderRadius:2, background:i<=(selected.signal||0)?T.blue:T.border }}/>
+                          <div key={i} style={{ width:3, height:3+i*1.8, borderRadius:1, background:i<=(selected.signal||0)?T.blue:T.border, alignSelf:'flex-end' }}/>
                         ))}
                       </div>
+                      <span style={{ fontSize:12, color:T.muted }}>{selected.signal||0}/5</span>
                     </div>
                   </div>
 
-                  {/* Address / Time / Stop duration -- Traccar-style detail rows */}
-                  {selected.lat && parseFloat(selected.lat) !== 0 ? (
-                    <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
+                  <div style={{ height:1, background:T.border, margin:'14px 0' }}/>
+
+                  {/* Address / time — a quiet two-line list, not boxed
+                      cards with uppercase eyebrows. */}
+                  {hasFix ? (
+                    <div style={{ display:'flex', flexDirection:'column', gap:9 }}>
                       <div onClick={()=>window.open(`https://www.google.com/maps/search/?api=1&query=${selected.lat},${selected.lng}`, '_blank', 'noopener')}
                         title="Open in Google Maps"
-                        style={{ display:'flex', alignItems:'flex-start', gap:9, padding:'9px 12px', background:T.blueL, borderRadius:10, border:`1px solid ${T.blue}22`, cursor:'pointer' }}>
-                        <MapPin size={13} color={T.blue} style={{ marginTop:2, flexShrink:0 }}/>
-                        <div style={{ minWidth:0 }}>
-                          <div style={{ fontSize:9, fontWeight:700, color:T.blue, textTransform:'uppercase', letterSpacing:.4, marginBottom:2 }}>Address</div>
-                          <div style={{ fontSize:12.5, color:T.navy, fontWeight:600, textDecoration:'underline', textDecorationColor:`${T.blue}55` }}>
-                            {selAddress || `${Number(selected.lat).toFixed(6)}, ${Number(selected.lng).toFixed(6)}`}
-                          </div>
-                        </div>
+                        style={{ display:'flex', alignItems:'flex-start', gap:9, cursor:'pointer' }}>
+                        <MapPin size={14} color={T.muted} style={{ marginTop:1.5, flexShrink:0 }}/>
+                        <span style={{ fontSize:12.5, color:T.navy, lineHeight:1.35 }}>
+                          {selAddress || `${Number(selected.lat).toFixed(6)}, ${Number(selected.lng).toFixed(6)}`}
+                        </span>
                       </div>
-                      <div style={{ display:'flex', alignItems:'center', gap:9, padding:'9px 12px', background:T.bg, borderRadius:10, border:'1px solid '+T.border }}>
-                        <Clock size={13} color={T.muted} style={{ flexShrink:0 }}/>
-                        <div style={{ minWidth:0 }}>
-                          <div style={{ fontSize:9, fontWeight:700, color:T.muted, textTransform:'uppercase', letterSpacing:.4, marginBottom:2 }}>Time</div>
-                          <div style={{ fontSize:12.5, color:T.navy, fontWeight:600 }}>
-                            {selected.last_update ? new Date(selected.last_update).toLocaleString() : '—'}
-                          </div>
-                        </div>
+                      <div style={{ display:'flex', alignItems:'center', gap:9 }}>
+                        <Clock size={14} color={T.muted} style={{ flexShrink:0 }}/>
+                        <span style={{ fontSize:12.5, color:T.muted }}>
+                          {selected.last_update ? new Date(selected.last_update).toLocaleString() : '—'}
+                        </span>
                       </div>
-                      {selDs !== 'moving' && (
-                        <div style={{ display:'flex', alignItems:'center', gap:9, padding:'9px 12px', background:s.bg, borderRadius:10, border:`1px solid ${s.color}33` }}>
-                          <Navigation size={13} color={s.color} style={{ flexShrink:0 }}/>
-                          <div style={{ minWidth:0 }}>
-                            <div style={{ fontSize:9, fontWeight:700, color:s.color, textTransform:'uppercase', letterSpacing:.4, marginBottom:2 }}>Stop duration</div>
-                            <div style={{ fontSize:12.5, color:s.color, fontWeight:700 }}>
-                              {sinceLabel(selected.status_since) || '—'}
-                            </div>
-                          </div>
-                        </div>
-                      )}
                     </div>
                   ) : (
-                    <div style={{ display:'flex', alignItems:'center', gap:9, padding:'9px 12px', background:T.amberL, borderRadius:10, border:`1px solid ${T.amber}33` }}>
-                      <WifiOff size={13} color={T.amber}/>
-                      <span style={{ fontSize:12, color:T.amber, fontWeight:600 }}>Waiting for GPS signal…</span>
+                    <div style={{ display:'flex', alignItems:'center', gap:9 }}>
+                      <WifiOff size={14} color={T.amber}/>
+                      <span style={{ fontSize:12.5, color:T.amber, fontWeight:600 }}>Waiting for GPS signal…</span>
                     </div>
                   )}
                 </div>
