@@ -7,13 +7,14 @@ import { useConfirm, useToast } from '../components/ui/UIProvider.jsx'
 
 const B='#1B6BB5', G='#059669', R='#DC2626', A='#D97706'
 const PROTOCOLS = ['GT06','TK103','H02','GT02','Other']
+const TYPES = ['Sedan','SUV','Truck','Van','Motorcycle','Bus','Other']
 const BLANK = { imei:'', model:'GPS', sim_number:'', vehicle:'', protocol:'GT06', gps_status:'offline' }
-const QUICK_BLANK = { imei:'', sim_number:'', protocol:'GT06' }
+const QUICK_BLANK = { imei:'', sim_number:'', protocol:'GT06', driver:'', type:'Sedan', plate:'', group:'Ungrouped' }
 const SMS_DEFAULT = { apn:'metfone', ip:'208.122.29.50', port:'443', interval:'10' }
 
 export default function GPSDevices() {
   const { data:devices, setData:setDevices, loading } = useApi(api.devices.list)
-  const { data:vehicles } = useApi(api.vehicles.list)
+  const { data:vehicles, setData:setVehicles } = useApi(api.vehicles.list)
   const confirm = useConfirm()
   const toast   = useToast()
 
@@ -61,7 +62,24 @@ export default function GPSDevices() {
     if (!quickValid || quickSaving) return
     setQuickSaving(true)
     setQuickError('')
+    const makeVehicle = quick.plate.trim().length > 0
     try {
+      // When a plate was typed, create the vehicle first — Driver Name,
+      // Vehicle Type, Number Plate and Group all come together in one shot,
+      // and this device's IMEI links straight to it. Leaving the plate
+      // blank keeps the old behaviour of registering a bare device.
+      if (makeVehicle) {
+        const v = await api.vehicles.create({
+          name:    quick.type,
+          type:    quick.type,
+          plate:   quick.plate.trim(),
+          owner:   quick.driver.trim() || 'Unassigned',
+          imei:    quick.imei,
+          group:   quick.group.trim() || 'Ungrouped',
+          status:  'offline', speed:0, battery:100, signal:5, lat:0, lng:0,
+        })
+        setVehicles(p => [v, ...p])
+      }
       const r = await api.devices.create({
         imei:            quick.imei,
         sim_number:      quick.sim_number,
@@ -74,7 +92,7 @@ export default function GPSDevices() {
       })
       setDevices(p => [...p, r])
       setQuick(QUICK_BLANK)
-      toast('Device added', 'success')
+      toast(makeVehicle ? 'Device and vehicle added' : 'Device added', 'success')
     } catch (e) {
       let msg = e.message || 'Failed to add device.'
       try { msg = Object.values(JSON.parse(e.message)).flat().join(' ') } catch {}
@@ -232,8 +250,14 @@ export default function GPSDevices() {
                     style={{ width:'100%', padding:'8px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', boxSizing:'border-box' }}
                   />
                 </td>
-                <td style={{ padding:'10px 16px', color:'#94A3B8', fontSize:12.5, fontStyle:'italic' }}>
-                  Assign a vehicle first
+                <td style={{ padding:'10px 16px' }}>
+                  <input
+                    value={quick.driver}
+                    onChange={e => setQuick(q => ({ ...q, driver: e.target.value }))}
+                    onKeyDown={quickKeyDown}
+                    placeholder="Driver name"
+                    style={{ width:'100%', padding:'8px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', boxSizing:'border-box' }}
+                  />
                 </td>
                 <td style={{ padding:'10px 16px' }}>
                   <select
@@ -267,6 +291,45 @@ export default function GPSDevices() {
                     <div style={{ color:'#94A3B8', fontSize:11, marginTop:5 }}>{quick.imei.length} / 15 digits</div>
                   )}
                 </td>
+              </tr>
+            )}
+
+            {/* ── Inline quick-add: optional new-vehicle fields ─── */}
+            {!loading && (
+              <tr style={{ background:'#EFF6FF', borderBottom:'1px solid #E2E8F0' }}>
+                <td/>
+                <td colSpan={5} style={{ padding:'0 16px 12px' }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
+                    <span style={{ fontSize:11.5, fontWeight:700, color:'#64748B', flexShrink:0 }}>New vehicle</span>
+                    <select
+                      value={quick.type}
+                      onChange={e => setQuick(q => ({ ...q, type: e.target.value }))}
+                      style={{ padding:'7px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', background:'white' }}
+                    >
+                      {TYPES.map(t => <option key={t}>{t}</option>)}
+                    </select>
+                    <input
+                      value={quick.plate}
+                      onChange={e => setQuick(q => ({ ...q, plate: e.target.value }))}
+                      onKeyDown={quickKeyDown}
+                      placeholder="Number plate"
+                      style={{ padding:'7px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', width:130 }}
+                    />
+                    <input
+                      value={quick.group}
+                      onChange={e => setQuick(q => ({ ...q, group: e.target.value }))}
+                      onKeyDown={quickKeyDown}
+                      list="quick-group-suggestions"
+                      placeholder="Group"
+                      style={{ padding:'7px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', width:150 }}
+                    />
+                    <datalist id="quick-group-suggestions">
+                      {[...new Set((vehicles||[]).map(v => v.group).filter(Boolean))].map(g => <option key={g} value={g}/>)}
+                    </datalist>
+                    <span style={{ fontSize:11, color:'#94A3B8' }}>Leave plate blank to just register the device</span>
+                  </div>
+                </td>
+                <td/>
               </tr>
             )}
 
