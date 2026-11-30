@@ -43,6 +43,12 @@ const tStatus = s => t('status.'+String(s||'').toLowerCase()) !== 'status.'+Stri
   : s
 /** On phone we lead with the assigned driver's name, not the vehicle's own name/model. */
 const dName = v => (v.owner && v.owner!=='Unassigned') ? v.owner : t('mobile.unassigned')
+// Mirrors the desktop app's dispStatus(): trust the backend's staleness-
+// aware live_status field when present, falling back to the raw stored
+// status. Without this, a vehicle that went quiet hours ago but was last
+// seen 'moving' would show as Moving forever on mobile while the desktop
+// (which already applies this fallback) correctly shows it as Stopped.
+const vStatus = v => (v && v['live_status']) || (v && v['status']) || 'offline'
 
 // "Stopped 23m" / "1h 12m" / "2d 4h" — how long a vehicle has held its
 // current status, from status_since. Only meaningful for a vehicle that
@@ -60,7 +66,7 @@ function sinceLabel(iso) {
   return `${days}d ${hrs % 24}h`
 }
 const sinceSuffix = v => {
-  if (!v || v.status === 'moving') return ''
+  if (!v || vStatus(v) === 'moving') return ''
   const since = sinceLabel(v.status_since)
   return since ? ' · ' + since : ''
 }
@@ -128,13 +134,13 @@ function mkMobileBubbleHtml(v) {
   const hasDriver = v.owner && v.owner !== 'Unassigned'
   const hasFix = v.lat && parseFloat(v.lat) !== 0
   const coords = hasFix ? `${Number(v.lat).toFixed(5)}, ${Number(v.lng).toFixed(5)}` : 'No GPS'
-  const dotCls = v.status === 'moving' ? 'kvh-m-dot-live' : ''
+  const dotCls = vStatus(v) === 'moving' ? 'kvh-m-dot-live' : ''
   return `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">
       <span style="font-weight:800;font-size:10.5px;color:#0F172A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80px">${hasDriver ? v.owner : dName(v)}</span>
-      <span style="display:flex;align-items:center;gap:3px;background:${sb(v.status)};padding:2px 5px;border-radius:20px;flex-shrink:0">
-        <span class="${dotCls}" style="width:4px;height:4px;border-radius:50%;background:${sc(v.status)}"></span>
-        <span style="font-size:7px;font-weight:700;color:${sc(v.status)};text-transform:uppercase">${tStatus(v.status)}${sinceSuffix(v)}</span>
+      <span style="display:flex;align-items:center;gap:3px;background:${sb(vStatus(v))};padding:2px 5px;border-radius:20px;flex-shrink:0">
+        <span class="${dotCls}" style="width:4px;height:4px;border-radius:50%;background:${sc(vStatus(v))}"></span>
+        <span style="font-size:7px;font-weight:700;color:${sc(vStatus(v))};text-transform:uppercase">${tStatus(vStatus(v))}${sinceSuffix(v)}</span>
       </span>
     </div>
     <div style="font-size:8.5px;color:#64748B;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px">${v.name || ''}${v.plate ? ' · ' + v.plate : ''}</div>
@@ -358,9 +364,9 @@ function HomeScreen({ user, onNav }) {
   const [now, setNow] = useState(new Date())
   useEffect(()=>{ const id=setInterval(()=>setNow(new Date()),1000); return()=>clearInterval(id) },[])
   const loading = vL||aL
-  const moving  = vehicles.filter(v=>v.status==='moving').length
-  const stopped = vehicles.filter(v=>v.status==='stopped').length
-  const offline = vehicles.filter(v=>v.status==='offline').length
+  const moving  = vehicles.filter(v=>vStatus(v)==='moving').length
+  const stopped = vehicles.filter(v=>vStatus(v)==='stopped').length
+  const offline = vehicles.filter(v=>vStatus(v)==='offline').length
   const unread  = alerts.filter(a=>a.status==='unread').length
   const hour    = now.getHours()
   const greet   = hour<12?'Good morning':hour<17?'Good afternoon':'Good evening'
@@ -458,12 +464,12 @@ function HomeScreen({ user, onNav }) {
             {vehicles.slice(0,4).map(v=>(
               <Card key={v.imei} style={{ padding:'12px 14px' }}>
                 <Row>
-                  <IconBox icon={Car} color={sc(v.status)} bg={sb(v.status)}/>
+                  <IconBox icon={Car} color={sc(vStatus(v))} bg={sb(vStatus(v))}/>
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ color:C.navy, fontWeight:700, fontSize:14, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{dName(v)}</div>
                     <div style={{ color:C.muted, fontSize:12, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{v.name} · {v.plate} · {Math.round(v.speed||0)} km/h</div>
                   </div>
-                  <Pill label={tStatus(v.status)+sinceSuffix(v)} color={sc(v.status)} bg={sb(v.status)}/>
+                  <Pill label={tStatus(vStatus(v))+sinceSuffix(v)} color={sc(vStatus(v))} bg={sb(vStatus(v))}/>
                 </Row>
               </Card>
             ))}
@@ -487,11 +493,11 @@ function TrackingScreen() {
   const [search,    setSearch]    = useState('')
   const mapEl=useRef(null); const gmap=useRef(null); const marks=useRef({}); const bubbles=useRef({})
   const filtered = vehicles
-    .filter(v=>sheetFilter==='all'||v.status===sheetFilter)
+    .filter(v=>sheetFilter==='all'||vStatus(v)===sheetFilter)
     .filter(v=>!search||v.name?.toLowerCase().includes(search.toLowerCase())||v.plate?.includes(search)||v.owner?.toLowerCase().includes(search.toLowerCase()))
-  const moving  = vehicles.filter(v=>v.status==='moving').length
-  const stopped = vehicles.filter(v=>v.status==='stopped').length
-  const offline = vehicles.filter(v=>v.status==='offline').length
+  const moving  = vehicles.filter(v=>vStatus(v)==='moving').length
+  const stopped = vehicles.filter(v=>vStatus(v)==='stopped').length
+  const offline = vehicles.filter(v=>vStatus(v)==='offline').length
   const [sat,setSat]=useState(()=>{try{return localStorage.getItem('kvh_map_sat')!=='0'}catch{return true}})
   const myMarker=useRef(null); const myAccuracy=useRef(null)
   const [locating,setLocating]=useState(false)
@@ -532,7 +538,7 @@ function TrackingScreen() {
         bubbles.current[v.imei]?.update(pos, mkMobileBubbleHtml(v))
         return
       }
-      const m=new window.google.maps.Marker({position:pos,map:gmap.current,icon:mkIcon(v.status,dName(v).charAt(0).toUpperCase()),title:dName(v)+' · '+v.plate})
+      const m=new window.google.maps.Marker({position:pos,map:gmap.current,icon:mkIcon(vStatus(v),dName(v).charAt(0).toUpperCase()),title:dName(v)+' · '+v.plate})
       m.addListener('click',()=>{setSel(v);setSheet(false)})
       marks.current[v.imei]=m
       const LabelCls=getMobileLabelClass()
@@ -636,12 +642,12 @@ function TrackingScreen() {
         <div style={{ position:'absolute', bottom:'calc(52px + max(8px,env(safe-area-inset-bottom)) + 14px)', left:12, right:12, background:'white', borderRadius:20, boxShadow:'0 8px 32px rgba(0,0,0,.2)', zIndex:40, maxHeight:'calc(100% - 140px)', overflowY:'auto', WebkitOverflowScrolling:'touch', animation:'kvh-slideUp .22s ease' }}>
           <div style={{ padding:16 }}>
             <Row style={{ marginBottom:14 }}>
-              <IconBox icon={Car} color={sc(sel.status)} bg={sb(sel.status)} size={22}/>
+              <IconBox icon={Car} color={sc(vStatus(sel))} bg={sb(vStatus(sel))} size={22}/>
               <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ color:C.navy, fontWeight:800, fontSize:15, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{dName(sel)}</div>
                 <div style={{ color:C.muted, fontSize:12, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{sel.name} · {sel.plate}</div>
               </div>
-              <Pill label={tStatus(sel.status)+sinceSuffix(sel)} color={sc(sel.status)} bg={sb(sel.status)}/>
+              <Pill label={tStatus(vStatus(sel))+sinceSuffix(sel)} color={sc(vStatus(sel))} bg={sb(vStatus(sel))}/>
               <button onClick={()=>setSel(null)} aria-label={t('common.close')}
                 style={{ width:34, height:34, borderRadius:17, border:'none', background:C.bg, display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', flexShrink:0 }}>
                 <X size={16} color={C.muted}/>
@@ -677,7 +683,7 @@ function TrackingScreen() {
               {['all','moving','stopped','offline'].map(f=>(
                 <button key={f} onClick={()=>setSheetFilter(f)}
                   style={{ padding:'6px 13px', borderRadius:20, border:sheetFilter===f?'none':'1px solid '+C.border, cursor:'pointer', fontSize:12, fontWeight:600, whiteSpace:'nowrap', background:sheetFilter===f?C.navy:C.card, color:sheetFilter===f?'white':C.muted, flexShrink:0 }}>
-                  {t('status.'+f)} ({f==='all'?vehicles.length:vehicles.filter(v=>v.status===f).length})
+                  {t('status.'+f)} ({f==='all'?vehicles.length:vehicles.filter(v=>vStatus(v)===f).length})
                 </button>
               ))}
             </div>
@@ -691,12 +697,12 @@ function TrackingScreen() {
               <button key={v.imei} onClick={()=>panTo(v)}
                 style={{ width:'100%', textAlign:'left', background:'none', border:'none', padding:0, cursor:'pointer' }}>
                 <div style={{ display:'flex', alignItems:'center', gap:12, padding:'12px 2px', borderBottom:'1px solid '+C.border }}>
-                  <IconBox icon={Car} color={sc(v.status)} bg={sb(v.status)} size={20}/>
+                  <IconBox icon={Car} color={sc(vStatus(v))} bg={sb(vStatus(v))} size={20}/>
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ color:C.navy, fontWeight:700, fontSize:14, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{dName(v)}</div>
                     <div style={{ color:C.muted, fontSize:12, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{v.name} · {v.plate} · {Math.round(v.speed||0)} km/h</div>
                   </div>
-                  <Pill label={tStatus(v.status)+sinceSuffix(v)} color={sc(v.status)} bg={sb(v.status)}/>
+                  <Pill label={tStatus(vStatus(v))+sinceSuffix(v)} color={sc(vStatus(v))} bg={sb(vStatus(v))}/>
                   <ChevronRight size={16} color={C.faint} style={{ flexShrink:0 }}/>
                 </div>
               </button>
@@ -715,7 +721,7 @@ function VehiclesScreen() {
   const { data:vehicles, loading } = useApi(api.vehicles.list)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
-  const filtered = vehicles.filter(v=>(!search||v.name?.toLowerCase().includes(search.toLowerCase())||v.plate?.includes(search)||v.owner?.toLowerCase().includes(search.toLowerCase()))&&(filter==='all'||v.status===filter))
+  const filtered = vehicles.filter(v=>(!search||v.name?.toLowerCase().includes(search.toLowerCase())||v.plate?.includes(search)||v.owner?.toLowerCase().includes(search.toLowerCase()))&&(filter==='all'||vStatus(v)===filter))
   return (
     <Screen>
       <div style={{ padding:'12px 14px 6px', position:'sticky', top:0, background:C.bg, zIndex:10 }}>
@@ -723,7 +729,7 @@ function VehiclesScreen() {
         <div style={{ display:'flex', gap:7, overflowX:'auto', padding:'10px 0 2px' }}>
           {['all','moving','stopped','offline'].map(f=>(
             <button key={f} onClick={()=>setFilter(f)} style={{ padding:'5px 14px', borderRadius:20, border:filter===f?'none':'1px solid '+C.border, cursor:'pointer', fontSize:12, fontWeight:600, whiteSpace:'nowrap', background:filter===f?C.navy:C.card, color:filter===f?'white':C.muted, flexShrink:0 }}>
-              {t('status.'+f)} ({f==='all'?vehicles.length:vehicles.filter(v=>v.status===f).length})
+              {t('status.'+f)} ({f==='all'?vehicles.length:vehicles.filter(v=>vStatus(v)===f).length})
             </button>
           ))}
           {loading && <div style={{ display:'flex', alignItems:'center', paddingLeft:8 }}><Spinner size={16}/></div>}
@@ -736,12 +742,12 @@ function VehiclesScreen() {
               <Card key={v.imei} style={{ marginBottom:10 }}>
                 <div style={{ padding:'14px' }}>
                   <Row style={{ marginBottom:12 }}>
-                    <IconBox icon={Car} color={sc(v.status)} bg={sb(v.status)} size={22}/>
+                    <IconBox icon={Car} color={sc(vStatus(v))} bg={sb(vStatus(v))} size={22}/>
                     <div style={{ flex:1, minWidth:0 }}>
                       <div style={{ color:C.navy, fontWeight:800, fontSize:15, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{dName(v)}</div>
                       <div style={{ color:C.muted, fontSize:12, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{v.name} · {v.plate}</div>
                     </div>
-                    <Pill label={tStatus(v.status)+sinceSuffix(v)} color={sc(v.status)} bg={sb(v.status)}/>
+                    <Pill label={tStatus(vStatus(v))+sinceSuffix(v)} color={sc(vStatus(v))} bg={sb(vStatus(v))}/>
                   </Row>
                   <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:6 }}>
                     {[[t('mobile.speed'),Math.round(v.speed||0)+' km/h',Gauge,v.speed>0?C.green:C.faint],[t('mobile.battery'),v.battery+'%',Battery,v.battery<20?C.red:C.green],[t('mobile.signal'),v.signal+'/5',Wifi,C.blue],['IMEI','..'+v.imei?.slice(-4),Cpu,C.muted]].map(([l,val,Icon,col])=>(
@@ -1209,7 +1215,7 @@ function ReportsScreen({ onBack }) {
   const { data:vehicles, loading:vL } = useApi(api.vehicles.list)
   const { data:alerts,   loading:aL } = useApi(api.alerts.list)
   const loading = vL||aL
-  const s = { moving:vehicles.filter(v=>v.status==='moving').length, stopped:vehicles.filter(v=>v.status==='stopped').length, offline:vehicles.filter(v=>v.status==='offline').length, unread:alerts.filter(a=>a.status==='unread').length, overspeed:alerts.filter(a=>a.type==='Overspeed').length, geofence:alerts.filter(a=>a.type==='Geofence').length }
+  const s = { moving:vehicles.filter(v=>vStatus(v)==='moving').length, stopped:vehicles.filter(v=>vStatus(v)==='stopped').length, offline:vehicles.filter(v=>vStatus(v)==='offline').length, unread:alerts.filter(a=>a.status==='unread').length, overspeed:alerts.filter(a=>a.type==='Overspeed').length, geofence:alerts.filter(a=>a.type==='Geofence').length }
   return (
     <Screen>
       <Bar title={t('nav.reports')} onBack={onBack} loading={loading}/>
