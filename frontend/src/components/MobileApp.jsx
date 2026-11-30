@@ -359,8 +359,9 @@ function Nav({ active, onNav, unread }) {
    HOME
 ════════════════════════════════════════════════════════════ */
 function HomeScreen({ user, onNav }) {
-  const { data:vehicles, loading:vL } = useApi(api.vehicles.list)
-  const { data:alerts,   loading:aL } = useApi(api.alerts.list)
+  const { data:vehicles, loading:vL, refresh:refreshV } = useApi(api.vehicles.list)
+  const { data:alerts,   loading:aL, refresh:refreshA } = useApi(api.alerts.list)
+  useEffect(()=>{ const id=setInterval(()=>{ refreshV(); refreshA() },5000); return()=>clearInterval(id) },[refreshV,refreshA])
   const [now, setNow] = useState(new Date())
   useEffect(()=>{ const id=setInterval(()=>setNow(new Date()),1000); return()=>clearInterval(id) },[])
   const loading = vL||aL
@@ -485,7 +486,8 @@ function HomeScreen({ user, onNav }) {
    LIVE TRACKING
 ════════════════════════════════════════════════════════════ */
 function TrackingScreen() {
-  const { data:vehicles, loading } = useApi(api.vehicles.list)
+  const { data:vehicles, loading, refresh } = useApi(api.vehicles.list)
+  useEffect(()=>{ const id=setInterval(refresh,5000); return()=>clearInterval(id) },[refresh])
   const [sel,       setSel]       = useState(null)
   const [sheet,     setSheet]     = useState(false)
   const [sheetFilter, setSheetFilter] = useState('all')
@@ -718,7 +720,8 @@ function TrackingScreen() {
    VEHICLES
 ════════════════════════════════════════════════════════════ */
 function VehiclesScreen() {
-  const { data:vehicles, loading } = useApi(api.vehicles.list)
+  const { data:vehicles, loading, refresh } = useApi(api.vehicles.list)
+  useEffect(()=>{ const id=setInterval(refresh,5000); return()=>clearInterval(id) },[refresh])
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const filtered = vehicles.filter(v=>(!search||v.name?.toLowerCase().includes(search.toLowerCase())||v.plate?.includes(search)||v.owner?.toLowerCase().includes(search.toLowerCase()))&&(filter==='all'||vStatus(v)===filter))
