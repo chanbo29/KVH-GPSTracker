@@ -143,7 +143,7 @@ function mkMobileBubbleHtml(v) {
         <span style="font-size:7px;font-weight:700;color:${sc(vStatus(v))};text-transform:uppercase">${tStatus(vStatus(v))}${sinceSuffix(v)}</span>
       </span>
     </div>
-    <div style="font-size:8.5px;color:#64748B;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px">${v.name || ''}${v.plate ? ' · ' + v.plate : ''}</div>
+    <div style="font-size:8.5px;color:#64748B;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px">${v.plate || ''}</div>
     <div style="font-size:8px;color:#1B6BB5;font-family:ui-monospace,Menlo,monospace;font-weight:600;white-space:nowrap">${coords}</div>
   `
 }

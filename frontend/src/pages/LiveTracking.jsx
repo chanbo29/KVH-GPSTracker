@@ -206,7 +206,7 @@ function mkInfoHtml(v) {
       <div style="display:flex;align-items:center;gap:6px;white-space:nowrap">
         <span class="${ds==='moving'?'kvh-dot-live':''}" style="width:7px;height:7px;border-radius:50%;background:${s.dot};flex-shrink:0"></span>
         <span style="font-size:12px;font-weight:800;color:#0F172A;letter-spacing:-.1px">${v.plate || ''}</span>
-        <span style="font-size:11px;font-weight:600;color:#475569">(${v.name || ''})</span>
+        ${v.owner && v.owner !== 'Unassigned' ? `<span style="font-size:11px;font-weight:600;color:#475569">${v.owner}</span>` : ''}
         <span style="font-size:11.5px;font-weight:800;color:${s.color}">(${info})</span>
       </div>
   `
