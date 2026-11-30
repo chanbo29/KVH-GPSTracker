@@ -8,6 +8,7 @@ import {
   Eye, EyeOff, BarChart2, Cpu, Hexagon, Settings,
   Wrench, Droplets, CheckCircle, AlertCircle,
   Languages, Edit, Users, Layers, LocateFixed, ChevronDown,
+  Receipt, Package, FileText,
 } from 'lucide-react'
 import { useApi } from '../hooks/useApi.js'
 import { api }    from '../api/client.js'
@@ -2002,6 +2003,353 @@ function FuelScreen({ onBack }) {
 }
 
 /* ════════════════════════════════════════════════════════════
+   EXPENSES
+════════════════════════════════════════════════════════════ */
+const EXP_CATEGORIES = [
+  ['repair',    'Repair',          C.red],
+  ['parts',     'Parts',           C.blue],
+  ['fuel',      'Fuel',            C.amber],
+  ['insurance', 'Insurance',       '#7C3AED'],
+  ['document',  'Document/Permit', '#0891B2'],
+  ['fine',      'Fine',            C.navy],
+  ['other',     'Other',           C.muted],
+]
+function ExpensesScreen({ onBack }) {
+  const confirm = useConfirm()
+  const toast   = useToast()
+  const { data:expenses, setData:setExpenses, loading } = useApi(api.expenses.list)
+  const [open,   setOpen]   = useState(false)
+  const [form,   setForm]   = useState({ vehicle_name:'', category:'repair', amount:'', date:'', description:'', receipt_no:'', notes:'' })
+  const [saving, setSaving] = useState(false)
+  const fld = (k,v) => setForm(f=>({...f,[k]:v}))
+
+  const total = expenses.reduce((s,e)=>s+Number(e.amount||0),0)
+  const thisMonth = expenses.filter(e=>{
+    const d=new Date(e.date), n=new Date()
+    return d.getMonth()===n.getMonth() && d.getFullYear()===n.getFullYear()
+  }).reduce((s,e)=>s+Number(e.amount||0),0)
+
+  const save = async()=>{
+    if(!form.vehicle_name||!form.amount||!form.date){toast('Vehicle, amount and date required', 'warning');return}
+    setSaving(true)
+    try{
+      const r=await api.expenses.create({...form, amount:Number(form.amount)})
+      setExpenses(p=>[r,...p])
+      setOpen(false)
+      setForm({ vehicle_name:'', category:'repair', amount:'', date:'', description:'', receipt_no:'', notes:'' })
+      toast('Added successfully.', 'success')
+    }catch(e){toast(e.message, 'error')}finally{setSaving(false)}
+  }
+  const del = async id=>{ if(!(await confirm('Delete this expense?', { danger:true })))return; try{await api.expenses.delete(id);setExpenses(p=>p.filter(x=>x.expense_id!==id));toast('Deleted.', 'success')}catch(e){toast(e.message, 'error')} }
+
+  return (
+    <Screen>
+      <Bar title="Expenses" onBack={onBack} loading={loading}
+        action={<IconBtn icon={Plus} color="white" bg={C.green} onClick={()=>setOpen(true)}/>}
+      />
+      <div style={{ padding:'12px 14px 6px' }}>
+        <div style={{ display:'flex', gap:8 }}>
+          {[
+            [`$${total.toFixed(2)}`,      'Total Spend', C.red,   C.redL],
+            [`$${thisMonth.toFixed(2)}`,  'This Month',  C.amber, C.amberL],
+            [`${expenses.length}`,        'Records',     C.blue,  C.blueL],
+          ].map(([v,l,c,bg])=>(
+            <div key={l} style={{ flex:1, background:bg, borderRadius:12, padding:'10px 6px', textAlign:'center', border:`1px solid ${c}22` }}>
+              <div style={{ color:c, fontWeight:800, fontSize:13 }}>{v}</div>
+              <div style={{ color:c, fontSize:9, opacity:.8, marginTop:2 }}>{l}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ padding:'8px 14px' }}>
+        {loading && <ListSkel n={4}/>}
+        {!loading && expenses.map(e=>{
+          const cat = EXP_CATEGORIES.find(([id])=>id===e.category) || EXP_CATEGORIES[EXP_CATEGORIES.length-1]
+          return (
+            <Card key={e.expense_id} style={{ marginBottom:10, padding:'14px' }}>
+              <Row style={{ marginBottom:8 }}>
+                <div style={{ width:42, height:42, borderRadius:12, background:cat[2]+'1A', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                  <Receipt size={19} color={cat[2]}/>
+                </div>
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ color:C.navy, fontWeight:700, fontSize:14, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{e.vehicle_name}</div>
+                  <div style={{ color:C.muted, fontSize:12 }}>{e.date} · {cat[1]}</div>
+                </div>
+                <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:4 }}>
+                  <span style={{ color:C.red, fontWeight:800, fontSize:14 }}>${Number(e.amount).toFixed(2)}</span>
+                  <IconBtn icon={Trash2} color={C.red} bg={C.redL} onClick={()=>del(e.expense_id)} size={15}/>
+                </div>
+              </Row>
+              {e.description && <div style={{ color:C.muted, fontSize:12.5, background:C.bg, borderRadius:8, padding:'8px 10px' }}>{e.description}</div>}
+            </Card>
+          )
+        })}
+        {!loading && expenses.length===0 && (
+          <div style={{ textAlign:'center', padding:48 }}>
+            <Receipt size={38} color={C.faint} style={{ margin:'0 auto 12px' }}/>
+            <div style={{ color:C.navy, fontWeight:600, fontSize:16, marginBottom:6 }}>No Expenses Yet</div>
+            <div style={{ color:C.faint, fontSize:13 }}>Tap + to log your first expense</div>
+          </div>
+        )}
+      </div>
+      {open && (
+        <Sheet title="Log Expense" onClose={()=>setOpen(false)}>
+          <Field label="Vehicle *"><TInput value={form.vehicle_name} onChange={v=>fld('vehicle_name',v)} placeholder="Vehicle name / plate"/></Field>
+          <Field label="Category">
+            <TSelect value={form.category} onChange={v=>fld('category',v)}>
+              {EXP_CATEGORIES.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+            </TSelect>
+          </Field>
+          <Field label="Amount ($) *"><TInput value={form.amount} onChange={v=>fld('amount',v)} placeholder="0.00" type="number"/></Field>
+          <Field label="Date *"><TInput value={form.date} onChange={v=>fld('date',v)} type="date"/></Field>
+          <Field label="Description"><TInput value={form.description} onChange={v=>fld('description',v)} placeholder="What was this for?"/></Field>
+          <Field label="Receipt No."><TInput value={form.receipt_no} onChange={v=>fld('receipt_no',v)} placeholder="Optional"/></Field>
+          <div style={{ display:'flex', gap:10, marginTop:6 }}>
+            <GhostBtn label="Cancel" onClick={()=>setOpen(false)}/>
+            <PrimaryBtn label={saving?'Saving...':'Log Expense'} onClick={save} disabled={saving||!form.vehicle_name||!form.amount||!form.date}/>
+          </div>
+        </Sheet>
+      )}
+    </Screen>
+  )
+}
+
+/* ════════════════════════════════════════════════════════════
+   SPARE PARTS INVENTORY
+════════════════════════════════════════════════════════════ */
+const SP_CATEGORIES = ['Engine','Brakes','Tires','Electrical','Body','Filters','Fluids','Other']
+function spStockBadge(part) {
+  const q = Number(part.quantity), r = Number(part.reorder_level)
+  if (q <= 0) return { label:'Out of Stock', bg:C.redL,   fg:C.red   }
+  if (q <= r) return { label:'Low Stock',    bg:C.amberL, fg:C.amber }
+  return             { label:'In Stock',     bg:C.greenL, fg:C.green }
+}
+function SparePartsScreen({ onBack }) {
+  const confirm = useConfirm()
+  const toast   = useToast()
+  const { data:parts, setData:setParts, loading } = useApi(api.spareparts.list)
+  const [open,   setOpen]   = useState(false)
+  const [form,   setForm]   = useState({ name:'', part_number:'', category:'Other', unit:'pcs', quantity:'0', reorder_level:'0', unit_price:'0', supplier:'', location:'', notes:'' })
+  const [saving, setSaving] = useState(false)
+  const fld = (k,v) => setForm(f=>({...f,[k]:v}))
+
+  const lowStock = parts.filter(p=>Number(p.quantity)<=Number(p.reorder_level)).length
+  const totalValue = parts.reduce((s,p)=>s+Number(p.quantity||0)*Number(p.unit_price||0),0)
+
+  const save = async()=>{
+    if(!form.name){toast('Part name required', 'warning');return}
+    setSaving(true)
+    try{
+      const r=await api.spareparts.create({...form, quantity:Number(form.quantity)||0, reorder_level:Number(form.reorder_level)||0, unit_price:Number(form.unit_price)||0})
+      setParts(p=>[r,...p])
+      setOpen(false)
+      setForm({ name:'', part_number:'', category:'Other', unit:'pcs', quantity:'0', reorder_level:'0', unit_price:'0', supplier:'', location:'', notes:'' })
+      toast('Added successfully.', 'success')
+    }catch(e){toast(e.message, 'error')}finally{setSaving(false)}
+  }
+  const del = async id=>{ if(!(await confirm('Delete this part?', { danger:true })))return; try{await api.spareparts.delete(id);setParts(p=>p.filter(x=>x.part_id!==id));toast('Deleted.', 'success')}catch(e){toast(e.message, 'error')} }
+
+  return (
+    <Screen>
+      <Bar title="Spare Parts" onBack={onBack} loading={loading}
+        action={<IconBtn icon={Plus} color="white" bg={C.green} onClick={()=>setOpen(true)}/>}
+      />
+      <div style={{ padding:'12px 14px 6px' }}>
+        <div style={{ display:'flex', gap:8 }}>
+          {[
+            [`${parts.length}`,            'Parts',      C.blue,  C.blueL],
+            [`${lowStock}`,                 'Low Stock',  C.amber, C.amberL],
+            [`$${totalValue.toFixed(0)}`,   'Stock Value',C.green, C.greenL],
+          ].map(([v,l,c,bg])=>(
+            <div key={l} style={{ flex:1, background:bg, borderRadius:12, padding:'10px 6px', textAlign:'center', border:`1px solid ${c}22` }}>
+              <div style={{ color:c, fontWeight:800, fontSize:13 }}>{v}</div>
+              <div style={{ color:c, fontSize:9, opacity:.8, marginTop:2 }}>{l}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ padding:'8px 14px' }}>
+        {loading && <ListSkel n={4}/>}
+        {!loading && parts.map(p=>{
+          const badge = spStockBadge(p)
+          return (
+            <Card key={p.part_id} style={{ marginBottom:10, padding:'14px' }}>
+              <Row style={{ marginBottom:8 }}>
+                <div style={{ width:42, height:42, borderRadius:12, background:C.blueL, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                  <Package size={19} color={C.blue}/>
+                </div>
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ color:C.navy, fontWeight:700, fontSize:14, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{p.name}</div>
+                  <div style={{ color:C.muted, fontSize:12 }}>{p.category} {p.part_number?'· '+p.part_number:''}</div>
+                </div>
+                <IconBtn icon={Trash2} color={C.red} bg={C.redL} onClick={()=>del(p.part_id)} size={15}/>
+              </Row>
+              <div style={{ display:'flex', gap:8, alignItems:'center' }}>
+                <span style={{ background:badge.bg, color:badge.fg, fontWeight:700, fontSize:11, padding:'4px 10px', borderRadius:20 }}>{badge.label}</span>
+                <span style={{ color:C.muted, fontSize:12 }}>{p.quantity} {p.unit} in stock</span>
+                {Number(p.unit_price)>0 && <span style={{ marginLeft:'auto', color:C.navy, fontWeight:700, fontSize:13 }}>${Number(p.unit_price).toFixed(2)}</span>}
+              </div>
+            </Card>
+          )
+        })}
+        {!loading && parts.length===0 && (
+          <div style={{ textAlign:'center', padding:48 }}>
+            <Package size={38} color={C.faint} style={{ margin:'0 auto 12px' }}/>
+            <div style={{ color:C.navy, fontWeight:600, fontSize:16, marginBottom:6 }}>No Parts Yet</div>
+            <div style={{ color:C.faint, fontSize:13 }}>Tap + to add your first spare part</div>
+          </div>
+        )}
+      </div>
+      {open && (
+        <Sheet title="Add Spare Part" onClose={()=>setOpen(false)}>
+          <Field label="Part Name *"><TInput value={form.name} onChange={v=>fld('name',v)} placeholder="Oil Filter"/></Field>
+          <Field label="Part Number"><TInput value={form.part_number} onChange={v=>fld('part_number',v)} placeholder="Optional"/></Field>
+          <Field label="Category">
+            <TSelect value={form.category} onChange={v=>fld('category',v)}>
+              {SP_CATEGORIES.map(c=><option key={c}>{c}</option>)}
+            </TSelect>
+          </Field>
+          <Row style={{ gap:10 }}>
+            <div style={{ flex:1 }}><Field label="Quantity"><TInput value={form.quantity} onChange={v=>fld('quantity',v)} type="number"/></Field></div>
+            <div style={{ flex:1 }}><Field label="Reorder Level"><TInput value={form.reorder_level} onChange={v=>fld('reorder_level',v)} type="number"/></Field></div>
+          </Row>
+          <Field label="Unit Price ($)"><TInput value={form.unit_price} onChange={v=>fld('unit_price',v)} type="number"/></Field>
+          <Field label="Supplier"><TInput value={form.supplier} onChange={v=>fld('supplier',v)} placeholder="Optional"/></Field>
+          <Field label="Storage Location"><TInput value={form.location} onChange={v=>fld('location',v)} placeholder="Optional"/></Field>
+          <div style={{ display:'flex', gap:10, marginTop:6 }}>
+            <GhostBtn label="Cancel" onClick={()=>setOpen(false)}/>
+            <PrimaryBtn label={saving?'Saving...':'Add Part'} onClick={save} disabled={saving||!form.name}/>
+          </div>
+        </Sheet>
+      )}
+    </Screen>
+  )
+}
+
+/* ════════════════════════════════════════════════════════════
+   VEHICLE DOCUMENTS
+════════════════════════════════════════════════════════════ */
+const VD_DOC_TYPES = [
+  ['insurance',    'Insurance'],
+  ['road_tax',     'Road Tax'],
+  ['inspection',   'Inspection'],
+  ['registration', 'Registration'],
+  ['permit',       'Permit'],
+  ['other',        'Other'],
+]
+function vdExpiryInfo(doc) {
+  if (!doc.expiry_date) return { label:'Unknown', bg:'#F8FAFC', fg:C.muted }
+  const days = Math.floor((new Date(doc.expiry_date) - new Date()) / 86400000)
+  if (days < 0)   return { label:'Expired',          bg:C.redL,   fg:C.red   }
+  if (days <= 30) return { label:`Expires in ${days}d`, bg:C.amberL, fg:C.amber }
+  return               { label:'Valid',              bg:C.greenL, fg:C.green }
+}
+function DocumentsScreen({ onBack }) {
+  const confirm = useConfirm()
+  const toast   = useToast()
+  const { data:docs, setData:setDocs, loading } = useApi(api.vehicleDocuments.list)
+  const [open,   setOpen]   = useState(false)
+  const [form,   setForm]   = useState({ vehicle_name:'', doc_type:'insurance', document_number:'', issuer:'', issue_date:'', expiry_date:'', cost:'0', notes:'' })
+  const [saving, setSaving] = useState(false)
+  const fld = (k,v) => setForm(f=>({...f,[k]:v}))
+
+  const expiringSoon = docs.filter(d=>{
+    if(!d.expiry_date) return false
+    const days = Math.floor((new Date(d.expiry_date) - new Date()) / 86400000)
+    return days >= 0 && days <= 30
+  }).length
+  const expired = docs.filter(d=>d.expiry_date && new Date(d.expiry_date) < new Date()).length
+
+  const save = async()=>{
+    if(!form.vehicle_name||!form.document_number){toast('Vehicle and document number required', 'warning');return}
+    setSaving(true)
+    try{
+      const r=await api.vehicleDocuments.create({...form, cost:Number(form.cost)||0})
+      setDocs(p=>[r,...p])
+      setOpen(false)
+      setForm({ vehicle_name:'', doc_type:'insurance', document_number:'', issuer:'', issue_date:'', expiry_date:'', cost:'0', notes:'' })
+      toast('Added successfully.', 'success')
+    }catch(e){toast(e.message, 'error')}finally{setSaving(false)}
+  }
+  const del = async id=>{ if(!(await confirm('Delete this document?', { danger:true })))return; try{await api.vehicleDocuments.delete(id);setDocs(p=>p.filter(x=>x.document_id!==id));toast('Deleted.', 'success')}catch(e){toast(e.message, 'error')} }
+
+  return (
+    <Screen>
+      <Bar title="Vehicle Documents" onBack={onBack} loading={loading}
+        action={<IconBtn icon={Plus} color="white" bg={C.green} onClick={()=>setOpen(true)}/>}
+      />
+      <div style={{ padding:'12px 14px 6px' }}>
+        <div style={{ display:'flex', gap:8 }}>
+          {[
+            [`${docs.length}`,       'Documents',     C.blue,  C.blueL],
+            [`${expiringSoon}`,      'Expiring Soon', C.amber, C.amberL],
+            [`${expired}`,           'Expired',       C.red,   C.redL],
+          ].map(([v,l,c,bg])=>(
+            <div key={l} style={{ flex:1, background:bg, borderRadius:12, padding:'10px 6px', textAlign:'center', border:`1px solid ${c}22` }}>
+              <div style={{ color:c, fontWeight:800, fontSize:13 }}>{v}</div>
+              <div style={{ color:c, fontSize:9, opacity:.8, marginTop:2 }}>{l}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ padding:'8px 14px' }}>
+        {loading && <ListSkel n={4}/>}
+        {!loading && docs.map(d=>{
+          const info = vdExpiryInfo(d)
+          const label = VD_DOC_TYPES.find(([id])=>id===d.doc_type)?.[1] || d.doc_type
+          return (
+            <Card key={d.document_id} style={{ marginBottom:10, padding:'14px' }}>
+              <Row style={{ marginBottom:8 }}>
+                <div style={{ width:42, height:42, borderRadius:12, background:C.blueL, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                  <FileText size={19} color={C.blue}/>
+                </div>
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ color:C.navy, fontWeight:700, fontSize:14, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{d.vehicle_name}</div>
+                  <div style={{ color:C.muted, fontSize:12 }}>{label} · {d.document_number}</div>
+                </div>
+                <IconBtn icon={Trash2} color={C.red} bg={C.redL} onClick={()=>del(d.document_id)} size={15}/>
+              </Row>
+              <div style={{ display:'flex', alignItems:'center', gap:8 }}>
+                <span style={{ background:info.bg, color:info.fg, fontWeight:700, fontSize:11, padding:'4px 10px', borderRadius:20 }}>{info.label}</span>
+                {d.expiry_date && <span style={{ color:C.muted, fontSize:12 }}>Expires {d.expiry_date}</span>}
+              </div>
+            </Card>
+          )
+        })}
+        {!loading && docs.length===0 && (
+          <div style={{ textAlign:'center', padding:48 }}>
+            <FileText size={38} color={C.faint} style={{ margin:'0 auto 12px' }}/>
+            <div style={{ color:C.navy, fontWeight:600, fontSize:16, marginBottom:6 }}>No Documents Yet</div>
+            <div style={{ color:C.faint, fontSize:13 }}>Tap + to add insurance, road tax and more</div>
+          </div>
+        )}
+      </div>
+      {open && (
+        <Sheet title="Add Document" onClose={()=>setOpen(false)}>
+          <Field label="Vehicle *"><TInput value={form.vehicle_name} onChange={v=>fld('vehicle_name',v)} placeholder="Vehicle name / plate"/></Field>
+          <Field label="Document Type">
+            <TSelect value={form.doc_type} onChange={v=>fld('doc_type',v)}>
+              {VD_DOC_TYPES.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+            </TSelect>
+          </Field>
+          <Field label="Document Number *"><TInput value={form.document_number} onChange={v=>fld('document_number',v)} placeholder="Policy / permit no."/></Field>
+          <Field label="Issuer"><TInput value={form.issuer} onChange={v=>fld('issuer',v)} placeholder="Optional"/></Field>
+          <Row style={{ gap:10 }}>
+            <div style={{ flex:1 }}><Field label="Issue Date"><TInput value={form.issue_date} onChange={v=>fld('issue_date',v)} type="date"/></Field></div>
+            <div style={{ flex:1 }}><Field label="Expiry Date"><TInput value={form.expiry_date} onChange={v=>fld('expiry_date',v)} type="date"/></Field></div>
+          </Row>
+          <Field label="Cost ($)"><TInput value={form.cost} onChange={v=>fld('cost',v)} type="number"/></Field>
+          <div style={{ display:'flex', gap:10, marginTop:6 }}>
+            <GhostBtn label="Cancel" onClick={()=>setOpen(false)}/>
+            <PrimaryBtn label={saving?'Saving...':'Add Document'} onClick={save} disabled={saving||!form.vehicle_name||!form.document_number}/>
+          </div>
+        </Sheet>
+      )}
+    </Screen>
+  )
+}
+
+/* ════════════════════════════════════════════════════════════
    MORE MENU
 ════════════════════════════════════════════════════════════ */
 function MoreScreen({ user, onLogout, onNav }) {
@@ -2013,6 +2361,9 @@ function MoreScreen({ user, onLogout, onNav }) {
         { l:t('nav.geofences'),   I:Hexagon,  n:'geofences'   },
         { l:t('nav.maintenance'), I:Wrench,   n:'maintenance' },
         { l:t('nav.fuel'),        I:Droplets, n:'fuel'        },
+        { l:'Expenses',           I:Receipt,  n:'expenses'    },
+        { l:'Spare Parts',        I:Package,  n:'spareparts'  },
+        { l:'Documents',          I:FileText, n:'documents'   },
       ]
     },
     { title:t('mobile.analytics'), items:[
@@ -2097,6 +2448,9 @@ export default function MobileApp({ user, onLogout, lang, onToggleLanguage }) {
       case 'settings':    return <SettingsScreen    onBack={()=>setPage('more')} user={user} lang={lang} onToggleLanguage={onToggleLanguage}/>
       case 'maintenance': return <MaintenanceScreen onBack={()=>setPage('more')}/>
       case 'fuel':        return <FuelScreen        onBack={()=>setPage('more')}/>
+      case 'expenses':    return <ExpensesScreen    onBack={()=>setPage('more')}/>
+      case 'spareparts':  return <SparePartsScreen  onBack={()=>setPage('more')}/>
+      case 'documents':   return <DocumentsScreen   onBack={()=>setPage('more')}/>
       default:            return <HomeScreen        user={user} onNav={setPage}/>
     }
   }
