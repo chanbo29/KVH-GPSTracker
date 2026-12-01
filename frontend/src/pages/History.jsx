@@ -338,7 +338,7 @@ function DatePickerDropdown({ value, onChange, imei }) {
                   }}>
                     {d}
                   </span>
-                  <span style={{ width:5, height:5, borderRadius:'50%', background: hasData ? (isSelected ? C.accent : '#1E3A8A') : 'transparent' }}/>
+                  <span style={{ width:6, height:6, borderRadius:'50%', background: hasData ? (isSelected ? 'white' : C.accent) : 'transparent' }}/>
                 </button>
               )
             })}
