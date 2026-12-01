@@ -53,7 +53,8 @@ export const api = {
     update:     (imei, data) => patch(`/vehicles/${imei}/`, data),
     delete:     (imei)       => del(`/vehicles/${imei}/`),
     stats:      ()           => get('/vehicles/stats/'),
-    history:    (imei, date) => get(`/vehicles/${imei}/history/${date ? `?date=${date}` : ''}`),
+    history:    (imei, date)  => get(`/vehicles/${imei}/history/${date ? `?date=${date}` : ''}`),
+    historyDates: (imei, month) => get(`/vehicles/${imei}/history-dates/?month=${month}`),
     receiveGPS: (data)       => post('/vehicles/receive-gps/', data),
   },
 

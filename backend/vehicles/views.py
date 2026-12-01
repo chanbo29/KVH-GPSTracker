@@ -107,6 +107,30 @@ class VehicleViewSet(viewsets.ModelViewSet):
         logs = logs.order_by('timestamp')
         return Response(GPSLogSerializer(logs[:500], many=True).data)
 
+    @action(detail=True, methods=['get'], url_path='history-dates')
+    def history_dates(self, request, imei=None):
+        # Which calendar days (Cambodia time) have at least one GPS fix for
+        # this vehicle in a given month -- powers the small availability
+        # dot shown under each day in the History page's date picker, so
+        # staff don't have to click through empty days to find real data.
+        vehicle = self.get_object()
+        month   = request.query_params.get('month')  # 'YYYY-MM'
+        if not month:
+            return Response({'month': ['Use YYYY-MM.']}, status=400)
+        try:
+            year, mon = (int(x) for x in month.split('-'))
+            start = CAMBODIA_TZ.localize(datetime.datetime(year, mon, 1))
+        except (ValueError, TypeError):
+            return Response({'month': ['Use YYYY-MM.']}, status=400)
+        end = CAMBODIA_TZ.localize(
+            datetime.datetime(year + 1, 1, 1) if mon == 12 else datetime.datetime(year, mon + 1, 1)
+        )
+        timestamps = GPSLog.objects.filter(
+            imei=vehicle.imei, timestamp__gte=start, timestamp__lt=end,
+        ).values_list('timestamp', flat=True)
+        days = sorted({ts.astimezone(CAMBODIA_TZ).date().isoformat() for ts in timestamps})
+        return Response(days)
+
     @action(detail=False, methods=['post'], url_path='receive-gps')
     def receive_gps(self, request):
         ser = ReceiveGPSSerializer(data=request.data)

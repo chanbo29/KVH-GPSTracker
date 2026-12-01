@@ -113,9 +113,9 @@ function RouteLogSkeleton() {
 /* ── Skeleton: stats pills ────────────────────────────────────── */
 function StatsPillsSkeleton() {
   return (
-    <div style={{ display:'flex', gap:8, marginLeft:'auto' }}>
-      {[90, 70, 100].map((w, i) => (
-        <Skel key={i} w={w} h={28} r={20}/>
+    <div style={{ display:'flex', gap:10, marginLeft:'auto' }}>
+      {[150, 120, 140].map((w, i) => (
+        <Skel key={i} w={w} h={44} r={10}/>
       ))}
     </div>
   )
@@ -208,6 +208,141 @@ function VehiclePicker({ vehicles, value, onChange, loading }) {
                 </div>
               </button>
             ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
+const WEEKDAY_LABELS = ['Su','Mo','Tu','We','Th','Fr','Sa']
+
+/* ── Date picker — a small calendar dropdown (replacing the native
+   <input type="date">) that marks, with a small dot, which days in the
+   open month actually have recorded GPS data for the selected vehicle.
+   Staff running reports for a company fleet need to see at a glance
+   which days are worth opening instead of clicking blindly through
+   empty ones. ─────────────────────────────────────────────────── */
+function DatePickerDropdown({ value, onChange, imei }) {
+  const [open,      setOpen]      = useState(false)
+  const [viewY,     setViewY]     = useState(() => parseInt(value.slice(0, 4), 10))
+  const [viewM,     setViewM]     = useState(() => parseInt(value.slice(5, 7), 10) - 1)
+  const [available, setAvailable] = useState(new Set())
+  const [loading,   setLoading]   = useState(false)
+  const wrapRef = useRef(null)
+
+  useEffect(() => {
+    const onClickOutside = e => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', onClickOutside)
+    return () => document.removeEventListener('mousedown', onClickOutside)
+  }, [])
+
+  // Jump the visible month back to the selected date each time it opens
+  useEffect(() => {
+    if (!open) return
+    setViewY(parseInt(value.slice(0, 4), 10))
+    setViewM(parseInt(value.slice(5, 7), 10) - 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const monthStr = viewY + '-' + String(viewM + 1).padStart(2, '0')
+
+  useEffect(() => {
+    if (!open || !imei) return
+    setLoading(true)
+    api.vehicles.historyDates(imei, monthStr)
+      .then(days => setAvailable(new Set(days)))
+      .catch(() => setAvailable(new Set()))
+      .finally(() => setLoading(false))
+  }, [open, imei, monthStr])
+
+  const startWeekday = new Date(viewY, viewM, 1).getDay()
+  const daysInMonth  = new Date(viewY, viewM + 1, 0).getDate()
+  const today = todayStr()
+
+  const cells = Array(startWeekday).fill(null).concat(
+    Array.from({ length: daysInMonth }, (_, i) => i + 1)
+  )
+
+  const shiftMonth = delta => {
+    let m = viewM + delta, y = viewY
+    if (m < 0)  { m = 11; y -= 1 }
+    if (m > 11) { m = 0;  y += 1 }
+    setViewM(m); setViewY(y)
+  }
+
+  const pick = d => {
+    onChange(viewY + '-' + String(viewM + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'))
+    setOpen(false)
+  }
+
+  return (
+    <div ref={wrapRef} style={{ position:'relative' }}>
+      <button onClick={() => setOpen(o => !o)}
+        style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 12px', border:BORDER, borderRadius:8, background:'white', cursor:'pointer', fontSize:13, color:C.navy, fontWeight:600 }}>
+        <Calendar size={14} color={C.muted}/>
+        {value}
+      </button>
+
+      {open && (
+        <div style={{ position:'absolute', top:'calc(100% + 6px)', left:0, background:'white', border:BORDER, borderRadius:12, boxShadow:'0 12px 32px rgba(0,0,0,.14)', zIndex:50, padding:14, width:272 }}>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:10 }}>
+            <button onClick={() => shiftMonth(-1)}
+              style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, borderRadius:6 }}>
+              <ChevronLeft size={15}/>
+            </button>
+            <div style={{ fontSize:13, fontWeight:700, color:C.navy, display:'flex', alignItems:'center', gap:7 }}>
+              {MONTH_NAMES[viewM]} {viewY}
+              {loading && <Spinner size={11}/>}
+            </div>
+            <button onClick={() => shiftMonth(1)}
+              style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, borderRadius:6 }}>
+              <ChevronRight size={15}/>
+            </button>
+          </div>
+
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', marginBottom:2 }}>
+            {WEEKDAY_LABELS.map(w => (
+              <div key={w} style={{ textAlign:'center', fontSize:10.5, fontWeight:700, color:C.faint, padding:'2px 0' }}>{w}</div>
+            ))}
+          </div>
+
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)' }}>
+            {cells.map((d, i) => {
+              if (d == null) return <div key={i}/>
+              const iso        = viewY + '-' + String(viewM + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0')
+              const isSelected = iso === value
+              const isToday    = iso === today
+              const isFuture   = iso > today
+              const hasData    = available.has(iso)
+              return (
+                <button key={i} disabled={isFuture} onClick={() => pick(d)} title={hasData ? 'Data recorded' : undefined}
+                  style={{
+                    display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:1,
+                    height:32, border:'none', borderRadius:8, cursor: isFuture ? 'default' : 'pointer',
+                    background: isSelected ? C.accent : 'transparent',
+                    color: isFuture ? '#CBD5E1' : isSelected ? 'white' : isToday ? C.accent : C.navy,
+                    fontWeight: isSelected || isToday ? 700 : 500, fontSize:12.5,
+                  }}
+                  onMouseEnter={e => { if (!isSelected && !isFuture) e.currentTarget.style.background = C.bg }}
+                  onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = 'transparent' }}
+                >
+                  {d}
+                  <span style={{ width:4, height:4, borderRadius:'50%', background: hasData ? (isSelected ? 'white' : C.accent) : 'transparent' }}/>
+                </button>
+              )
+            })}
+          </div>
+
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginTop:10, paddingTop:10, borderTop:BORDER }}>
+            <span style={{ fontSize:10.5, color:C.faint, display:'flex', alignItems:'center', gap:5 }}>
+              <span style={{ width:4, height:4, borderRadius:'50%', background:C.accent }}/> Data available
+            </span>
+            <button onClick={() => { onChange(todayStr()); setOpen(false) }}
+              style={{ border:'none', background:'none', color:C.accent, fontSize:11.5, fontWeight:700, cursor:'pointer' }}>
+              Today
+            </button>
           </div>
         </div>
       )}
@@ -547,15 +682,14 @@ export default function History() {
             loading={vehiclesLoading}
           />
 
-          {/* Date navigation — arrows + Today shortcut, so browsing day by day never needs the calendar picker */}
+          {/* Date navigation — day arrows plus a calendar dropdown that marks
+              which days actually have recorded data */}
           <div style={{ display:'flex', alignItems:'center', gap:6 }}>
-            <Calendar size={15} color={C.muted}/>
             <button onClick={() => setSelectedDate(d => addDays(d, -1))} title="Previous day"
               style={{ width:30, height:30, border:BORDER, borderRadius:8, background:'white', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, flexShrink:0 }}>
               <ChevronLeft size={14}/>
             </button>
-            <input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)}
-              style={{ padding:'8px 10px', border:BORDER, borderRadius:8, fontSize:13, color:C.navy, outline:'none' }}/>
+            <DatePickerDropdown value={selectedDate} onChange={setSelectedDate} imei={selectedIMEI}/>
             <button onClick={() => setSelectedDate(d => addDays(d, 1))} title="Next day"
               disabled={selectedDate >= todayStr()}
               style={{ width:30, height:30, border:BORDER, borderRadius:8, background:'white', cursor: selectedDate >= todayStr() ? 'not-allowed' : 'pointer', display:'flex', alignItems:'center', justifyContent:'center', color: selectedDate >= todayStr() ? '#CBD5E1' : C.muted, flexShrink:0 }}>
@@ -578,19 +712,33 @@ export default function History() {
             }
           </Btn>
 
-          {/* Stats pills — skeleton while route loading, real data after */}
+          {/* Trip summary — reported as plain KPI tiles rather than colored
+              pills, with distance (the figure a fleet company actually bills
+              and audits against) given the most visual weight */}
           {routeLoading && <StatsPillsSkeleton/>}
           {!routeLoading && route.length > 0 && (
-            <div style={{ display:'flex', gap:8, marginLeft:'auto' }}>
-              {[
-                [startTime + ' → ' + endTime, Clock,  C.accent                     ],
-                [tripDist + ' km',             MapPin, C.blue                       ],
-                ['Max ' + maxSpeed + ' km/h',  Gauge,  maxSpeed > 80 ? C.red : C.green],
-              ].map(([label, Icon, color]) => (
-                <div key={label} style={{ display:'flex', alignItems:'center', gap:5, padding:'5px 12px', background:color+'12', borderRadius:20, fontSize:12, color, fontWeight:600 }}>
-                  <Icon size={12}/> {label}
+            <div style={{ display:'flex', gap:10, marginLeft:'auto' }}>
+              <div style={{ display:'flex', alignItems:'center', gap:9, padding:'6px 14px 6px 12px', background:'white', border:BORDER, borderRadius:10 }}>
+                <Clock size={14} color={C.faint} style={{ flexShrink:0 }}/>
+                <div>
+                  <div style={{ fontSize:10, color:C.faint, fontWeight:600 }}>Duration</div>
+                  <div style={{ fontSize:12.5, color:C.navy, fontWeight:700, whiteSpace:'nowrap' }}>{startTime} – {endTime}</div>
                 </div>
-              ))}
+              </div>
+              <div style={{ display:'flex', alignItems:'center', gap:9, padding:'6px 16px 6px 12px', background:'white', border:`1.5px solid ${C.accentB}`, borderRadius:10 }}>
+                <MapPin size={14} color={C.accent} style={{ flexShrink:0 }}/>
+                <div>
+                  <div style={{ fontSize:10, color:C.faint, fontWeight:600 }}>Distance</div>
+                  <div style={{ fontSize:16, color:C.accent, fontWeight:800, whiteSpace:'nowrap' }}>{tripDist} <span style={{ fontSize:11.5, fontWeight:700 }}>km</span></div>
+                </div>
+              </div>
+              <div style={{ display:'flex', alignItems:'center', gap:9, padding:'6px 14px 6px 12px', background:'white', border:BORDER, borderRadius:10 }}>
+                <Gauge size={14} color={maxSpeed > 80 ? C.red : C.green} style={{ flexShrink:0 }}/>
+                <div>
+                  <div style={{ fontSize:10, color:C.faint, fontWeight:600 }}>Max speed</div>
+                  <div style={{ fontSize:12.5, color: maxSpeed > 80 ? C.red : C.green, fontWeight:700, whiteSpace:'nowrap' }}>{maxSpeed} km/h</div>
+                </div>
+              </div>
             </div>
           )}
         </div>
