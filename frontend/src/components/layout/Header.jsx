@@ -158,7 +158,7 @@ export default function Header({ page, unread, onAlerts, user, onLogout, onNavig
                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
               >
                 <Info size={14} />
-                About
+                {t('header.about')}
               </button>
               <button
                 onClick={() => { setMenuOpen(false); onNavigate?.('configInfo') }}
@@ -167,7 +167,7 @@ export default function Header({ page, unread, onAlerts, user, onLogout, onNavig
                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
               >
                 <Cpu size={14} />
-                Config Information
+                {t('header.configInfo')}
               </button>
               <div style={{ height: 1, background: C.border, margin: '4px 0' }} />
               <button

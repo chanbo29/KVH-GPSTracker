@@ -5,6 +5,7 @@ import Card from '../components/ui/Card.jsx'
 import Btn from '../components/ui/Btn.jsx'
 import PageHeader from '../components/ui/PageHeader.jsx'
 import { useToast } from '../components/ui/UIProvider.jsx'
+import { t } from '../constants/i18n.js'
 
 // Same server defaults used in the GPS Devices page's own SMS-config panel —
 // kept here as the reference values for a brand-new device, before it's
@@ -14,12 +15,14 @@ const DEFAULT_IP       = '208.122.29.50'
 const DEFAULT_PORT     = '443'
 const DEFAULT_INTERVAL = '10'
 
-const COMMANDS = [
-  ['apn',      `APN,${DEFAULT_APN}#`,                                   'Sets the SIM’s mobile data access point'],
-  ['server',   `SERVER,0,${DEFAULT_IP},${DEFAULT_PORT},0#`,             'Points the tracker at this server'],
-  ['interval', `TIMER,${DEFAULT_INTERVAL}#`,                            'How often it reports its position, in seconds'],
-  ['imei',     'IMEI#',                                                 'Device replies by SMS with its own IMEI'],
-]
+function commands() {
+  return [
+    ['apn',      `APN,${DEFAULT_APN}#`,                       t('configInfo.cmd.apn')],
+    ['server',   `SERVER,0,${DEFAULT_IP},${DEFAULT_PORT},0#`, t('configInfo.cmd.server')],
+    ['interval', `TIMER,${DEFAULT_INTERVAL}#`,                t('configInfo.cmd.interval')],
+    ['imei',     'IMEI#',                                     t('configInfo.cmd.imei')],
+  ]
+}
 
 /* One numbered step: icon badge + title + body, laid out as a left-aligned
    rail rather than boxed cards, since the steps are a strict sequence. */
@@ -53,25 +56,21 @@ export default function ConfigInfo({ navigate }) {
 
   return (
     <div style={{ padding: 24, maxWidth: 680 }}>
-      <PageHeader title="GPS Device Configuration" subtitle="How to set up a SIM card and IMEI on a new tracker" />
+      <PageHeader title={t('configInfo.title')} subtitle={t('configInfo.subtitle')} />
 
       <Card style={{ padding: 22, marginBottom: 16 }}>
-        <Step n={1} icon={CreditCard} title="Get the SIM ready">
-          Use a SIM with both data and SMS enabled, and make sure its PIN lock is turned off —
-          a locked SIM will keep the tracker from booting past the login stage.
+        <Step n={1} icon={CreditCard} title={t('configInfo.step1.title')}>
+          {t('configInfo.step1.body')}
         </Step>
 
-        <Step n={2} icon={Smartphone} title="Find the IMEI">
-          It's the 15-digit number printed on the tracker itself or its box. If it's rubbed off,
-          put the SIM in, power the tracker on, and text it the command below from any phone —
-          it replies by SMS with its own IMEI.
+        <Step n={2} icon={Smartphone} title={t('configInfo.step2.title')}>
+          {t('configInfo.step2.body')}
         </Step>
 
-        <Step n={3} icon={Send} title="Send the config commands by SMS">
-          Text each of these, one at a time, to the SIM's own phone number (not from the tracker —
-          from your own phone, to the tracker's SIM). Tap one to copy it.
+        <Step n={3} icon={Send} title={t('configInfo.step3.title')}>
+          {t('configInfo.step3.body')}
           <div style={{ marginTop: 10, background: C.bg, borderRadius: 10, border: `1px solid ${C.border}`, padding: 10 }}>
-            {COMMANDS.map(([key, cmd, note]) => (
+            {commands().map(([key, cmd, note]) => (
               <button key={key} onClick={() => copy(key, cmd)} title="Click to copy"
                 style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: 'white', border: `1px solid ${C.border}`, borderRadius: 8, padding: '9px 12px', marginBottom: 6, cursor: 'pointer', textAlign: 'left' }}>
                 <span>
@@ -86,22 +85,20 @@ export default function ConfigInfo({ navigate }) {
           </div>
         </Step>
 
-        <Step n={4} icon={Satellite} title="Confirm it's connecting">
-          After the last SMS, the tracker reconnects to the server on its own — no restart needed.
-          Give it a minute or two, then check its status (see step 5); it should flip from
-          <b style={{ color: C.muted }}> offline</b> to <b style={{ color: C.muted }}> online</b>.
+        <Step n={4} icon={Satellite} title={t('configInfo.step4.title')}>
+          {t('configInfo.step4.bodyPre')}
+          <b style={{ color: C.muted }}> {t('configInfo.step4.offline')}</b> {t('configInfo.step4.to')}
+          <b style={{ color: C.muted }}> {t('configInfo.step4.online')}</b>.
         </Step>
 
-        <Step n={5} icon={Cpu} title="Register it in the app">
-          Go to <b>GPS Devices</b> and fill in the "New device" row with the IMEI, SIM number,
-          and protocol (GT06 for most trackers). You can also create its vehicle at the same
-          time right there — driver name, vehicle type, number plate, and group.
+        <Step n={5} icon={Cpu} title={t('configInfo.step5.title')}>
+          {t('configInfo.step5.bodyPre')} <b>{t('configInfo.step5.gpsDevices')}</b> {t('configInfo.step5.bodyMid')}
         </Step>
       </Card>
 
       {navigate && (
         <Btn variant="primary" onClick={() => navigate('devices')} style={{ padding: '10px 18px' }}>
-          Go to GPS Devices <ArrowRight size={14} />
+          {t('configInfo.goToDevices')} <ArrowRight size={14} />
         </Btn>
       )}
     </div>

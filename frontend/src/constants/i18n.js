@@ -331,6 +331,45 @@ const EN = {
   'mobile.license':         'License',
   'mobile.vehicleAssignHint':'Set from the Vehicles page — change it there',
   'mobile.confirmDeleteDriver':'This driver will be permanently removed. Continue?',
+
+  // Header profile dropdown — About / Config Information
+  'header.about':       'About',
+  'header.configInfo':  'Config Information',
+
+  // About page
+  'about.title':           'About',
+  'about.subtitle':        'System information and support contact',
+  'about.appDesc':         "Live vehicle tracking, GPS device management, driver and fleet records, fuel and maintenance logs — all in one place for the Kong Veng Heng fleet.",
+  'about.problemHeading':  'Having a problem?',
+  'about.problemSub':      "Reach out any of these ways and I'll help sort it out.",
+  'about.email':           'Email',
+  'about.phone':           'Phone',
+  'about.telegram':        'Telegram',
+  'about.footer':          'Built and maintained by Chheng Chanbo',
+
+  // Config Information page
+  'configInfo.title':          'GPS Device Configuration',
+  'configInfo.subtitle':       'How to set up a SIM card and IMEI on a new tracker',
+  'configInfo.step1.title':    'Get the SIM ready',
+  'configInfo.step1.body':     'Use a SIM with both data and SMS enabled, and make sure its PIN lock is turned off — a locked SIM will keep the tracker from booting past the login stage.',
+  'configInfo.step2.title':    'Find the IMEI',
+  'configInfo.step2.body':     "It's the 15-digit number printed on the tracker itself or its box. If it's rubbed off, put the SIM in, power the tracker on, and text it the command below from any phone — it replies by SMS with its own IMEI.",
+  'configInfo.step3.title':    'Send the config commands by SMS',
+  'configInfo.step3.body':     "Text each of these, one at a time, to the SIM's own phone number (not from the tracker — from your own phone, to the tracker's SIM). Tap one to copy it.",
+  'configInfo.cmd.apn':        "Sets the SIM's mobile data access point",
+  'configInfo.cmd.server':     'Points the tracker at this server',
+  'configInfo.cmd.interval':   'How often it reports its position, in seconds',
+  'configInfo.cmd.imei':       'Device replies by SMS with its own IMEI',
+  'configInfo.step4.title':    "Confirm it's connecting",
+  'configInfo.step4.bodyPre':  'After the last SMS, the tracker reconnects to the server on its own — no restart needed. Give it a minute or two, then check its status (see step 5); it should flip from',
+  'configInfo.step4.offline':  'offline',
+  'configInfo.step4.to':       'to',
+  'configInfo.step4.online':   'online',
+  'configInfo.step5.title':    'Register it in the app',
+  'configInfo.step5.bodyPre':  'Go to',
+  'configInfo.step5.gpsDevices': 'GPS Devices',
+  'configInfo.step5.bodyMid':  'and fill in the "New device" row with the IMEI, SIM number, and protocol (GT06 for most trackers). You can also create its vehicle at the same time right there — driver name, vehicle type, number plate, and group.',
+  'configInfo.goToDevices':    'Go to GPS Devices',
 };
 
 const KM = {
@@ -634,6 +673,45 @@ const KM = {
   'mobile.license':         'ប័ណ្ណបើកបរ',
   'mobile.vehicleAssignHint':'កំណត់ពីទំព័រយានយន្ត — ផ្លាស់ប្តូរនៅទីនោះ',
   'mobile.confirmDeleteDriver':'អ្នកបើកបរនេះនឹងត្រូវលុបជាអចិន្ត្រៃយ៍។ បន្ត?',
+
+  // Header profile dropdown — About / Config Information
+  'header.about':       'អំពី',
+  'header.configInfo':  'ព័ត៌មានកំណត់រចនាសម្ព័ន្ធ',
+
+  // About page
+  'about.title':           'អំពី',
+  'about.subtitle':        'ព័ត៌មានប្រព័ន្ធ និងទំនាក់ទំនងផ្នែកជំនួយ',
+  'about.appDesc':         'តាមដានយានយន្តផ្ទាល់ គ្រប់គ្រងឧបករណ៍ GPS កំណត់ត្រាអ្នកបើកបរ និងយានយន្ត កំណត់ត្រាប្រេងឥន្ធនៈ និងការថែទាំ — នៅកន្លែងតែមួយសម្រាប់យានយន្តរបស់ Kong Veng Heng។',
+  'about.problemHeading':  'មានបញ្ហាឬ?',
+  'about.problemSub':      'ទាក់ទងមកខ្ញុំតាមវិធីណាមួយខាងក្រោម ហើយខ្ញុំនឹងជួយដោះស្រាយ។',
+  'about.email':           'អ៊ីមែល',
+  'about.phone':           'លេខទូរស័ព្ទ',
+  'about.telegram':        'តេឡេក្រាម',
+  'about.footer':          'បង្កើត និងថែទាំដោយ Chheng Chanbo',
+
+  // Config Information page
+  'configInfo.title':          'ការកំណត់រចនាសម្ព័ន្ធឧបករណ៍ GPS',
+  'configInfo.subtitle':       'របៀបដំឡើងស៊ីមកាត និងលេខ IMEI លើឧបករណ៍តាមដានថ្មី',
+  'configInfo.step1.title':    'រៀបចំស៊ីមកាត',
+  'configInfo.step1.body':     'ប្រើស៊ីមកាតដែលបើកដំណើរការទាំងអ៊ីនធឺណិត និង SMS ហើយប្រាកដថាបានបិទការចាក់សោ PIN — ស៊ីមកាតដែលចាក់សោនឹងធ្វើឱ្យឧបករណ៍មិនអាចដំណើរការបានទេ។',
+  'configInfo.step2.title':    'ស្វែងរកលេខ IMEI',
+  'configInfo.step2.body':     'វាជាលេខ ១៥ខ្ទង់ដែលបោះពុម្ពនៅលើឧបករណ៍ ឬប្រអប់របស់វា។ ប្រសិនបើលេខនេះព្រិលបាត់ សូមដាក់ស៊ីមកាត បើកឧបករណ៍ ហើយផ្ញើសារតាមពាក្យបញ្ជាខាងក្រោមពីទូរស័ព្ទណាមួយ — ឧបករណ៍នឹងឆ្លើយតបមកវិញតាម SMS ជាមួយលេខ IMEI របស់វា។',
+  'configInfo.step3.title':    'ផ្ញើពាក្យបញ្ជាកំណត់រចនាសម្ព័ន្ធតាម SMS',
+  'configInfo.step3.body':     'ផ្ញើសារនីមួយៗខាងក្រោមម្តងមួយៗទៅកាន់លេខទូរស័ព្ទរបស់ស៊ីមកាត (មិនមែនផ្ញើពីឧបករណ៍ទេ — ផ្ញើពីទូរស័ព្ទរបស់អ្នកទៅកាន់ស៊ីមកាតរបស់ឧបករណ៍)។ ចុចលើសារណាមួយដើម្បីចម្លងវា។',
+  'configInfo.cmd.apn':        'កំណត់ចំណុចចូលប្រើទិន្នន័យចល័តរបស់ស៊ីម',
+  'configInfo.cmd.server':     'ចង្អុលបង្ហាញឧបករណ៍ទៅម៉ាស៊ីនមេនេះ',
+  'configInfo.cmd.interval':   'ញឹកញាប់ប៉ុណ្ណាក្នុងការផ្ញើទីតាំង គិតជាវិនាទី',
+  'configInfo.cmd.imei':       'ឧបករណ៍ឆ្លើយតបមកវិញតាម SMS ជាមួយលេខ IMEI របស់វា',
+  'configInfo.step4.title':    'ផ្ទៀងផ្ទាត់ការតភ្ជាប់',
+  'configInfo.step4.bodyPre':  'បន្ទាប់ពីផ្ញើ SMS ចុងក្រោយ ឧបករណ៍នឹងភ្ជាប់ទៅម៉ាស៊ីនមេដោយខ្លួនឯង — មិនចាំបាច់ចាប់ផ្តើមឡើងវិញទេ។ រង់ចាំមួយ ឬពីរនាទី រួចពិនិត្យមើលស្ថានភាព (មើលជំហានទី ៥); វានឹងប្តូរពី',
+  'configInfo.step4.offline':  'គ្មានអ៊ីនធឺណិត',
+  'configInfo.step4.to':       'ទៅជា',
+  'configInfo.step4.online':   'មានអ៊ីនធឺណិត',
+  'configInfo.step5.title':    'ចុះឈ្មោះក្នុងកម្មវិធី',
+  'configInfo.step5.bodyPre':  'ចូលទៅកាន់',
+  'configInfo.step5.gpsDevices': 'ឧបករណ៍ GPS',
+  'configInfo.step5.bodyMid':  'ហើយបំពេញជួរ "ឧបករណ៍ថ្មី" ជាមួយលេខ IMEI, លេខស៊ីម, និងពិធីការ (GT06 សម្រាប់ឧបករណ៍ភាគច្រើន)។ អ្នកក៏អាចបង្កើតយានយន្តរបស់វាក្នុងពេលតែមួយផងដែរ — ឈ្មោះអ្នកបើកបរ, ប្រភេទយានយន្ត, លេខផ្លាកលេខ, និងក្រុម។',
+  'configInfo.goToDevices':    'ទៅកាន់ឧបករណ៍ GPS',
 };
 
 const DICTS = { en: EN, km: KM };

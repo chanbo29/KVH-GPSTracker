@@ -1,5 +1,6 @@
 import { Mail, Phone, Send, Info, Cpu } from 'lucide-react'
 import { C } from '../constants/colors.js'
+import { t } from '../constants/i18n.js'
 import Card from '../components/ui/Card.jsx'
 import PageHeader from '../components/ui/PageHeader.jsx'
 
@@ -25,7 +26,7 @@ const ContactRow = ({ icon: Icon, label, value, href, tint }) => (
 export default function About() {
   return (
     <div style={{ padding: 24, maxWidth: 640 }}>
-      <PageHeader title="About" subtitle="System information and support contact" />
+      <PageHeader title={t('about.title')} subtitle={t('about.subtitle')} />
 
       <Card style={{ padding: 20, marginBottom: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
@@ -38,23 +39,22 @@ export default function About() {
           </div>
         </div>
         <div style={{ color: C.muted, fontSize: 13, lineHeight: 1.6 }}>
-          Live vehicle tracking, GPS device management, driver and fleet records,
-          fuel and maintenance logs — all in one place for the Kong Veng Heng fleet.
+          {t('about.appDesc')}
         </div>
       </Card>
 
       <Card style={{ padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
           <Info size={16} color={C.muted} />
-          <div style={{ color: C.navy, fontSize: 14, fontWeight: 700 }}>Having a problem?</div>
+          <div style={{ color: C.navy, fontSize: 14, fontWeight: 700 }}>{t('about.problemHeading')}</div>
         </div>
         <div style={{ color: C.faint, fontSize: 12.5, marginBottom: 6 }}>
-          Reach out any of these ways and I'll help sort it out.
+          {t('about.problemSub')}
         </div>
 
-        <ContactRow icon={Mail} label="Email" value="chanbochheng4@gmail.com"
+        <ContactRow icon={Mail} label={t('about.email')} value="chanbochheng4@gmail.com"
           href="mailto:chanbochheng4@gmail.com" tint={{ bg: C.accentL, fg: C.accent }} />
-        <ContactRow icon={Phone} label="Phone" value="066 901 490"
+        <ContactRow icon={Phone} label={t('about.phone')} value="066 901 490"
           href="tel:066901490" tint={{ bg: C.greenL, fg: C.green }} />
         <a href="https://t.me/bo010406" target="_blank" rel="noreferrer"
           style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 2px', textDecoration: 'none', color: 'inherit' }}>
@@ -62,13 +62,13 @@ export default function About() {
             <Send size={16} color={C.blue} />
           </div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ color: C.faint, fontSize: 11.5 }}>Telegram</div>
+            <div style={{ color: C.faint, fontSize: 11.5 }}>{t('about.telegram')}</div>
             <div style={{ color: C.navy, fontSize: 13.5, fontWeight: 600 }}>@bo010406</div>
           </div>
         </a>
 
         <div style={{ color: C.faint, fontSize: 11.5, marginTop: 14, textAlign: 'center' }}>
-          Built and maintained by Chheng Chanbo
+          {t('about.footer')}
         </div>
       </Card>
     </div>
