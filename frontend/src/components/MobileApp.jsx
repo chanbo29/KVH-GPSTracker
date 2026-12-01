@@ -1354,6 +1354,123 @@ function VehiclePickerSheet({ vehicles, value, onChange }) {
   )
 }
 
+const MOBILE_MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
+
+/* ── Mobile date picker — a bottom sheet calendar (replacing the native
+   <input type="date">, which is cramped and shows nothing extra on a
+   phone) that marks which days in the open month actually have GPS data
+   for the selected vehicle, same idea as the desktop History page. ── */
+function DatePickerSheet({ value, onChange, imei }) {
+  const [open,      setOpen]      = useState(false)
+  const [viewY,     setViewY]     = useState(() => parseInt(value.slice(0, 4), 10))
+  const [viewM,     setViewM]     = useState(() => parseInt(value.slice(5, 7), 10) - 1)
+  const [available, setAvailable] = useState(new Set())
+  const [loading,   setLoading]   = useState(false)
+  const todayStr = () => new Date().toISOString().slice(0, 10)
+
+  useEffect(() => {
+    if (!open) return
+    setViewY(parseInt(value.slice(0, 4), 10))
+    setViewM(parseInt(value.slice(5, 7), 10) - 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const monthStr = viewY + '-' + String(viewM + 1).padStart(2, '0')
+
+  useEffect(() => {
+    if (!open || !imei) return
+    setLoading(true)
+    api.vehicles.historyDates(imei, monthStr)
+      .then(days => setAvailable(new Set(days)))
+      .catch(() => setAvailable(new Set()))
+      .finally(() => setLoading(false))
+  }, [open, imei, monthStr])
+
+  const startWeekday = new Date(viewY, viewM, 1).getDay()
+  const daysInMonth  = new Date(viewY, viewM + 1, 0).getDate()
+  const today = todayStr()
+  const cells = Array(startWeekday).fill(null).concat(
+    Array.from({ length: daysInMonth }, (_, i) => i + 1)
+  )
+
+  const shiftMonth = delta => {
+    let m = viewM + delta, y = viewY
+    if (m < 0)  { m = 11; y -= 1 }
+    if (m > 11) { m = 0;  y += 1 }
+    setViewM(m); setViewY(y)
+  }
+
+  const pick = d => {
+    onChange(viewY + '-' + String(viewM + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'))
+    setOpen(false)
+  }
+
+  return (
+    <>
+      <button onClick={() => setOpen(true)}
+        style={{ width:102, flexShrink:0, padding:'11px 4px', border:'1px solid '+C.border, borderRadius:10, fontSize:13.5, fontWeight:700, color:C.navy, background:'white', cursor:'pointer', textAlign:'center' }}>
+        {value}
+      </button>
+      {open && (
+        <Sheet title="Select Date" onClose={() => setOpen(false)}>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:18 }}>
+            <button onClick={() => shiftMonth(-1)}
+              style={{ width:38, height:38, border:'none', background:C.bg, borderRadius:10, display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:C.muted }}>
+              <ChevronLeft size={18}/>
+            </button>
+            <div style={{ fontSize:17, fontWeight:800, color:C.navy, display:'flex', alignItems:'center', gap:8 }}>
+              {MOBILE_MONTH_NAMES[viewM]} {viewY}
+              {loading && <Spinner size={12}/>}
+            </div>
+            <button onClick={() => shiftMonth(1)}
+              style={{ width:38, height:38, border:'none', background:C.bg, borderRadius:10, display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:C.muted }}>
+              <ChevronRight size={18}/>
+            </button>
+          </div>
+
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', marginBottom:8 }}>
+            {['Su','Mo','Tu','We','Th','Fr','Sa'].map(w => (
+              <div key={w} style={{ textAlign:'center', fontSize:12.5, fontWeight:600, color:C.faint }}>{w}</div>
+            ))}
+          </div>
+
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', rowGap:6 }}>
+            {cells.map((d, i) => {
+              if (d == null) return <div key={i}/>
+              const iso        = viewY + '-' + String(viewM + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0')
+              const isSelected = iso === value
+              const isToday    = iso === today
+              const isFuture   = iso > today
+              const hasData    = available.has(iso)
+              return (
+                <button key={i} disabled={isFuture} onClick={() => pick(d)}
+                  style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'flex-start', gap:4, padding:'4px 0 0', border:'none', background:'transparent', cursor: isFuture ? 'default' : 'pointer' }}>
+                  <span style={{
+                    display:'flex', alignItems:'center', justifyContent:'center',
+                    width:38, height:38, borderRadius:'50%',
+                    background: isSelected ? C.blue : 'transparent',
+                    color: isFuture ? '#CBD5E1' : isSelected ? 'white' : C.navy,
+                    fontWeight: isSelected || isToday ? 800 : 500, fontSize:15.5,
+                    border: isToday && !isSelected ? `1.5px solid ${C.blue}` : 'none',
+                  }}>
+                    {d}
+                  </span>
+                  <span style={{ width:6, height:6, borderRadius:'50%', background: hasData ? (isSelected ? 'white' : C.blue) : 'transparent' }}/>
+                </button>
+              )
+            })}
+          </div>
+
+          <button onClick={() => { onChange(todayStr()); setOpen(false) }}
+            style={{ width:'100%', marginTop:20, padding:'13px', border:'none', borderRadius:12, background:C.bg, color:C.blue, fontWeight:700, fontSize:14, cursor:'pointer' }}>
+            Jump to Today
+          </button>
+        </Sheet>
+      )}
+    </>
+  )
+}
+
 function HistoryScreen({ onBack }) {
   const { data:vehicles, loading:vL } = useApi(api.vehicles.list)
   const [imei,    setImei]    = useState('')
@@ -1536,8 +1653,7 @@ function HistoryScreen({ onBack }) {
             style={{ width:38, height:42, flexShrink:0, border:'1px solid '+C.border, borderRadius:10, background:'white', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:C.muted }}>
             <ChevronLeft size={16}/>
           </button>
-          <input type="date" value={date} onChange={e=>setDate(e.target.value)}
-            style={{ width:102, flexShrink:0, padding:'11px 4px', border:'1px solid '+C.border, borderRadius:10, fontSize:14, color:C.navy, outline:'none' }}/>
+          <DatePickerSheet value={date} onChange={setDate} imei={imei}/>
           <button onClick={()=>setDate(d=>addDays(d,1))} disabled={date>=todayStr()} aria-label="Next day"
             style={{ width:38, height:42, flexShrink:0, border:'1px solid '+C.border, borderRadius:10, background:'white', display:'flex', alignItems:'center', justifyContent:'center', cursor: date>=todayStr()?'not-allowed':'pointer', color: date>=todayStr()?'#CBD5E1':C.muted }}>
             <ChevronRight size={16}/>
@@ -1545,13 +1661,20 @@ function HistoryScreen({ onBack }) {
         </div>
         {route.length>0 && (
           <div style={{ display:'flex', gap:6 }}>
-            {[
-              [route[0]?.time?.slice(0,5)+' → '+route[route.length-1]?.time?.slice(0,5), C.blue ],
-              [totalKm+' km',                                                              C.navy ],
-              ['Max '+Math.round(maxSpeed)+' km/h',                                        maxSpeed>80?C.red:C.green],
-            ].map(([label,color])=>(
-              <div key={label} style={{ flex:1, textAlign:'center', padding:'6px 4px', borderRadius:9, background:color+'14', color, fontSize:11, fontWeight:700 }}>{label}</div>
-            ))}
+            <div style={{ flex:1, minWidth:0, textAlign:'center', padding:'7px 4px', borderRadius:10, background:'white', border:'1px solid '+C.border }}>
+              <div style={{ fontSize:9.5, color:C.faint, fontWeight:600 }}>Duration</div>
+              <div style={{ fontSize:11.5, color:C.navy, fontWeight:700, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
+                {route[0]?.time?.slice(0,5)} – {route[route.length-1]?.time?.slice(0,5)}
+              </div>
+            </div>
+            <div style={{ flex:1, minWidth:0, textAlign:'center', padding:'7px 4px', borderRadius:10, background:'white', border:'1.5px solid #BFDBFE' }}>
+              <div style={{ fontSize:9.5, color:C.faint, fontWeight:600 }}>Distance</div>
+              <div style={{ fontSize:13.5, color:C.blue, fontWeight:800 }}>{totalKm} <span style={{ fontSize:10.5, fontWeight:700 }}>km</span></div>
+            </div>
+            <div style={{ flex:1, minWidth:0, textAlign:'center', padding:'7px 4px', borderRadius:10, background:'white', border:'1px solid '+C.border }}>
+              <div style={{ fontSize:9.5, color:C.faint, fontWeight:600 }}>Max speed</div>
+              <div style={{ fontSize:11.5, color: maxSpeed>80?C.red:C.green, fontWeight:700 }}>{Math.round(maxSpeed)} km/h</div>
+            </div>
           </div>
         )}
       </div>
