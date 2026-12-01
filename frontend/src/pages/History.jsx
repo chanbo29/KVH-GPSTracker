@@ -216,6 +216,7 @@ function VehiclePicker({ vehicles, value, onChange, loading }) {
 }
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
+const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 const WEEKDAY_LABELS = ['Su','Mo','Tu','We','Th','Fr','Sa']
 
 /* ── Date picker — a small calendar dropdown (replacing the native
@@ -286,29 +287,33 @@ function DatePickerDropdown({ value, onChange, imei }) {
       </button>
 
       {open && (
-        <div style={{ position:'absolute', top:'calc(100% + 6px)', left:0, background:'white', border:BORDER, borderRadius:12, boxShadow:'0 12px 32px rgba(0,0,0,.14)', zIndex:50, padding:14, width:272 }}>
-          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:10 }}>
+        <div style={{ position:'absolute', top:'calc(100% + 8px)', left:0, background:'white', borderRadius:20, boxShadow:'0 16px 48px rgba(15,23,42,.16)', zIndex:50, padding:'24px 26px 18px', width:340 }}>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:22 }}>
             <button onClick={() => shiftMonth(-1)}
-              style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, borderRadius:6 }}>
-              <ChevronLeft size={15}/>
+              style={{ width:28, height:28, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}
+              onMouseEnter={e => { e.currentTarget.style.background = C.bg }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}>
+              <ChevronLeft size={18}/>
             </button>
-            <div style={{ fontSize:13, fontWeight:700, color:C.navy, display:'flex', alignItems:'center', gap:7 }}>
-              {MONTH_NAMES[viewM]} {viewY}
-              {loading && <Spinner size={11}/>}
+            <div style={{ fontSize:19, fontWeight:700, color:C.navy, display:'flex', alignItems:'center', gap:8 }}>
+              {MONTH_SHORT[viewM]} {viewY}
+              {loading && <Spinner size={12}/>}
             </div>
             <button onClick={() => shiftMonth(1)}
-              style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, borderRadius:6 }}>
-              <ChevronRight size={15}/>
+              style={{ width:28, height:28, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}
+              onMouseEnter={e => { e.currentTarget.style.background = C.bg }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}>
+              <ChevronRight size={18}/>
             </button>
           </div>
 
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', marginBottom:2 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', marginBottom:6 }}>
             {WEEKDAY_LABELS.map(w => (
-              <div key={w} style={{ textAlign:'center', fontSize:10.5, fontWeight:700, color:C.faint, padding:'2px 0' }}>{w}</div>
+              <div key={w} style={{ textAlign:'center', fontSize:13, fontWeight:500, color:C.faint }}>{w}</div>
             ))}
           </div>
 
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)' }}>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', rowGap:10 }}>
             {cells.map((d, i) => {
               if (d == null) return <div key={i}/>
               const iso        = viewY + '-' + String(viewM + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0')
@@ -319,28 +324,29 @@ function DatePickerDropdown({ value, onChange, imei }) {
               return (
                 <button key={i} disabled={isFuture} onClick={() => pick(d)} title={hasData ? 'Data recorded' : undefined}
                   style={{
-                    display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:1,
-                    height:32, border:'none', borderRadius:8, cursor: isFuture ? 'default' : 'pointer',
-                    background: isSelected ? C.accent : 'transparent',
-                    color: isFuture ? '#CBD5E1' : isSelected ? 'white' : isToday ? C.accent : C.navy,
-                    fontWeight: isSelected || isToday ? 700 : 500, fontSize:12.5,
+                    display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'flex-start', gap:4,
+                    padding:'6px 0 0', border:'none', background:'transparent', cursor: isFuture ? 'default' : 'pointer',
                   }}
-                  onMouseEnter={e => { if (!isSelected && !isFuture) e.currentTarget.style.background = C.bg }}
-                  onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = 'transparent' }}
                 >
-                  {d}
-                  <span style={{ width:4, height:4, borderRadius:'50%', background: hasData ? (isSelected ? 'white' : C.accent) : 'transparent' }}/>
+                  <span style={{
+                    display:'flex', alignItems:'center', justifyContent:'center',
+                    width:34, height:34, borderRadius:'50%',
+                    background: isSelected ? C.accent : 'transparent',
+                    color: isFuture ? '#CBD5E1' : isSelected ? 'white' : C.navy,
+                    fontWeight: isSelected || isToday ? 700 : 400, fontSize:17,
+                    border: isToday && !isSelected ? `1.5px solid ${C.accent}` : 'none',
+                  }}>
+                    {d}
+                  </span>
+                  <span style={{ width:5, height:5, borderRadius:'50%', background: hasData ? (isSelected ? C.accent : '#1E3A8A') : 'transparent' }}/>
                 </button>
               )
             })}
           </div>
 
-          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginTop:10, paddingTop:10, borderTop:BORDER }}>
-            <span style={{ fontSize:10.5, color:C.faint, display:'flex', alignItems:'center', gap:5 }}>
-              <span style={{ width:4, height:4, borderRadius:'50%', background:C.accent }}/> Data available
-            </span>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginTop:14, paddingTop:14, borderTop:BORDER }}>
             <button onClick={() => { onChange(todayStr()); setOpen(false) }}
-              style={{ border:'none', background:'none', color:C.accent, fontSize:11.5, fontWeight:700, cursor:'pointer' }}>
+              style={{ border:'none', background:'none', color:C.accent, fontSize:13, fontWeight:600, cursor:'pointer' }}>
               Today
             </button>
           </div>
