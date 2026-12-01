@@ -46,6 +46,8 @@ import CmOutstandingInvoices from './pages/carmaint/CmOutstandingInvoices.jsx'
 import CmExchangeRates from './pages/carmaint/CmExchangeRates.jsx'
 import CmExpensePersons from './pages/carmaint/CmExpensePersons.jsx'
 import CmVehicleSettings from './pages/carmaint/CmVehicleSettings.jsx'
+import About      from './pages/About.jsx'
+import ConfigInfo from './pages/ConfigInfo.jsx'
 
 /* ── Admin fallback ──────────────────────────────────────────── */
 const ADMIN_USER = {
@@ -102,7 +104,11 @@ const CARMAINT_TEMPLATE_PAGES = [
   'cmVehicleRoster',
 ]
 
-const canAccess   = (user, id) => !user ? false : user.role === 'admin' ? true : Array.isArray(user.permissions) && user.permissions.includes(id)
+// 'about' and 'configInfo' are reached from the profile dropdown, not the
+// sidebar, and are plain informational/help pages -- every signed-in user
+// can open them regardless of their permissions list.
+const ALWAYS_ACCESSIBLE = ['about', 'configInfo']
+const canAccess   = (user, id) => !user ? false : (ALWAYS_ACCESSIBLE.includes(id) || user.role === 'admin') ? true : Array.isArray(user.permissions) && user.permissions.includes(id)
 const firstPage   = (user) => NAV.find(({ id }) => canAccess(user, id))?.id ?? 'dashboard'
 const isMobileNow = () => window.innerWidth < 768
 
@@ -145,6 +151,8 @@ function Page({ id, navigate }) {
     case 'cmExchangeRates': return <CmExchangeRates navigate={navigate}/>
     case 'cmExpensePersons': return <CmExpensePersons navigate={navigate}/>
     case 'cmVehicleSettings': return <CmVehicleSettings navigate={navigate}/>
+    case 'about':       return <About/>
+    case 'configInfo':  return <ConfigInfo navigate={navigate}/>
     default:            return <Dashboard/>
   }
 }
@@ -325,7 +333,7 @@ export default function App() {
       <div style={{ display:'flex', height:'100vh', overflow:'hidden', background:C.bg, fontFamily:"'Inter','Kantumruy Pro',system-ui,-apple-system,sans-serif" }}>
         <Sidebar nav={visibleNav} active={safePage} onNav={navigate} user={user} onLogout={handleLogout}/>
         <div style={{ flex:1, display:'flex', flexDirection:'column', overflow:'hidden', minWidth:0 }}>
-          <Header page={safePage} user={user} onLogout={handleLogout} lang={lang} onToggleLanguage={toggleLanguage}/>
+          <Header page={safePage} user={user} onLogout={handleLogout} onNavigate={navigate} lang={lang} onToggleLanguage={toggleLanguage}/>
           <main ref={mainRef} style={{ flex:1, overflowY:'auto', overflowX:'hidden', background:C.bg }}>
             <Page id={safePage} navigate={navigate}/>
           </main>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Bell, Languages, ChevronDown, LogOut } from 'lucide-react'
+import { Bell, Languages, ChevronDown, LogOut, Info, Cpu } from 'lucide-react'
 import { C } from '../../constants/colors.js'
 import { t } from '../../constants/i18n.js'
 
@@ -19,7 +19,7 @@ function initials(name = '') {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
 }
 
-export default function Header({ page, unread, onAlerts, user, onLogout, lang, onToggleLanguage }) {
+export default function Header({ page, unread, onAlerts, user, onLogout, onNavigate, lang, onToggleLanguage }) {
   const [now, setNow] = useState(() => new Date())
   const avatarSrc = user?.photo || DEFAULT_AVATAR
   const [imgFailed, setImgFailed] = useState(false)
@@ -151,6 +151,25 @@ export default function Header({ page, unread, onAlerts, user, onLogout, lang, o
                   {user?.email || user?.username || 'admin'}
                 </div>
               </div>
+              <button
+                onClick={() => { setMenuOpen(false); onNavigate?.('about') }}
+                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 9, padding: '10px 14px', background: 'transparent', border: 'none', cursor: 'pointer', color: C.mid, fontSize: 12.5, fontWeight: 600, transition: 'background .12s ease' }}
+                onMouseEnter={e => { e.currentTarget.style.background = C.bg }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
+              >
+                <Info size={14} />
+                About
+              </button>
+              <button
+                onClick={() => { setMenuOpen(false); onNavigate?.('configInfo') }}
+                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 9, padding: '10px 14px', background: 'transparent', border: 'none', cursor: 'pointer', color: C.mid, fontSize: 12.5, fontWeight: 600, transition: 'background .12s ease' }}
+                onMouseEnter={e => { e.currentTarget.style.background = C.bg }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
+              >
+                <Cpu size={14} />
+                Config Information
+              </button>
+              <div style={{ height: 1, background: C.border, margin: '4px 0' }} />
               <button
                 onClick={() => { setMenuOpen(false); onLogout?.() }}
                 style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 9, padding: '10px 14px', background: 'transparent', border: 'none', cursor: 'pointer', color: '#DC2626', fontSize: 12.5, fontWeight: 600, transition: 'background .12s ease' }}
