@@ -11,6 +11,7 @@ import {
   LoadingStyles, Spinner, LoadingBar, Skel, SkeletonRows, SavingOverlay,
 } from '../components/Loading.jsx'
 import { useConfirm, useToast } from '../components/ui/UIProvider.jsx'
+import { loadCustomGroups } from '../lib/customGroups.js'
 
 const B = '#1B6BB5', G = '#059669', R = '#DC2626', A = '#D97706', NAVY = '#0F172A'
 /* Brand accent — matches the sidebar's console amber, used only for primary actions
@@ -518,7 +519,7 @@ export default function Vehicles({ onNavigate }) {
                 <Field label="Group">
                   <FInput value={form.group} onChange={v=>fld('group',v)} placeholder="e.g. Delivery, Staff Cars" list="vehicle-group-suggestions"/>
                   <datalist id="vehicle-group-suggestions">
-                    {[...new Set((vehicles||[]).map(v=>v.group).filter(Boolean))].map(g=><option key={g} value={g}/>)}
+                    {[...new Set([...loadCustomGroups(), ...(vehicles||[]).map(v=>v.group).filter(Boolean)])].map(g=><option key={g} value={g}/>)}
                   </datalist>
                 </Field>
                 {modal==='edit' && (

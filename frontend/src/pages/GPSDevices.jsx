@@ -4,6 +4,7 @@ import { useApi } from '../hooks/useApi.js'
 import { api }    from '../api/client.js'
 import { LoadingStyles, Spinner, LoadingBar, SkeletonRows, SavingOverlay } from '../components/Loading.jsx'
 import { useConfirm, useToast } from '../components/ui/UIProvider.jsx'
+import { loadCustomGroups } from '../lib/customGroups.js'
 
 const B='#1B6BB5', G='#059669', R='#DC2626', A='#D97706'
 const PROTOCOLS = ['GT06','TK103','H02','GT02','Other']
@@ -358,7 +359,7 @@ export default function GPSDevices() {
 
             {/* ── Inline quick-add: optional new-vehicle fields ─── */}
             {!loading && (() => {
-              const groupOptions = [...new Set(['Ungrouped', ...(vehicles||[]).map(v => v.group).filter(Boolean)])]
+              const groupOptions = [...new Set(['Ungrouped', ...loadCustomGroups(), ...(vehicles||[]).map(v => v.group).filter(Boolean)])]
               const typeOptions  = [...new Set([...TYPES, ...(vehicles||[]).map(v => v.type).filter(Boolean)])]
               const fieldInput = { width:'100%', padding:'8px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', background:'white', boxSizing:'border-box' }
               const fieldLabel = { fontSize:11, color:'#94A3B8', marginBottom:4 }
