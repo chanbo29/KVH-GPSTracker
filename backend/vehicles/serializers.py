@@ -11,6 +11,16 @@ from .models import Vehicle, GPSLog, Driver, Alert, GPSDevice, Client, Geofence
 # permanently 'moving' forever.
 OFFLINE_TIMEOUT_MINUTES = 10
 
+# A vehicle still flagged 'moving' in the DB that hasn't sent a single new
+# GPS fix in this long almost certainly isn't actually still moving at its
+# last reported speed -- a moving GT06 tracker reports every few seconds,
+# so a silence this long means it stopped (or lost signal) right after that
+# last fix, not that it's still cruising at 21kph three minutes later.
+# Without this, a "moving" vehicle keeps showing its last known speed
+# unchanged until either a 0kph fix arrives or the full
+# OFFLINE_TIMEOUT_MINUTES passes.
+MOVING_STALE_SECONDS = 120
+
 
 class GPSLogSerializer(serializers.ModelSerializer):
     class Meta:
@@ -84,47 +94,49 @@ class VehicleSerializer(serializers.ModelSerializer):
         log = obj.latest_log
         return log.timestamp.isoformat() if log else None
 
-    def get_status_since(self, obj):
-        log = obj.latest_log
-        if log and (timezone.now() - log.timestamp) > datetime.timedelta(minutes=OFFLINE_TIMEOUT_MINUTES):
-            # Stale -- the stored status_since may be from a much older
-            # transition, or never set at all (e.g. a device that dropped
-            # off network mid-drive, never reaching the stopped grace
-            # period). For display, "how long has this been stopped/
-            # silent" reads better measured from the last GPS ping itself.
-            return log.timestamp.isoformat()
-        return obj.status_since.isoformat() if obj.status_since else None
-
-    def _live_status(self, obj):
-        # Authoritative status for display. A vehicle that has never sent a
-        # single GPS fix is 'offline' (grey). Otherwise, once its last fix
-        # is older than OFFLINE_TIMEOUT_MINUTES we stop trusting the stored
-        # moving/stopped value (a device that lost power mid-drive would
-        # otherwise show as permanently 'moving' forever) and instead color
-        # it purely by how long it's actually been silent: amber up to 24h,
-        # escalating to red beyond that -- no separate dead-grey tier for
-        # merely being stale.
+    def _live_status_and_since(self, obj):
+        # Authoritative status + "stopped/silent since" timestamp for
+        # display, computed together since they're reclassified together.
+        # A vehicle that has never sent a single GPS fix is 'offline' (grey).
         log = obj.latest_log
         if not log:
-            return 'offline'
+            return 'offline', None
         elapsed = timezone.now() - log.timestamp
         if elapsed <= datetime.timedelta(minutes=OFFLINE_TIMEOUT_MINUTES):
-            # An exact 0 km/h reading is unambiguous, so show 'stopped'
-            # immediately from this one log even if the stored status
-            # column hasn't been flipped yet (receive_gps only re-evaluates
-            # status on the NEXT ping after this one -- without this check,
-            # a vehicle's very last reported speed of 0 would still display
-            # as 'moving' here until a further GPS fix arrives to correct
-            # it, which may be minutes or hours away).
-            if obj.status == 'moving' and log.speed == 0:
-                return 'stopped'
-            return obj.status
+            if obj.status == 'moving':
+                # An exact 0 km/h reading is unambiguous, and so is a long
+                # enough silence from a vehicle that's supposedly still
+                # moving (see MOVING_STALE_SECONDS above) -- either one
+                # reclassifies it as 'stopped' immediately, even if the
+                # stored status column hasn't been flipped yet (receive_gps
+                # only re-evaluates status on the NEXT ping after this one).
+                # The last GPS fix's own timestamp is the best estimate of
+                # when it actually stopped/went quiet.
+                if log.speed == 0 or elapsed >= datetime.timedelta(seconds=MOVING_STALE_SECONDS):
+                    return 'stopped', log.timestamp.isoformat()
+                return 'moving', (obj.status_since.isoformat() if obj.status_since else None)
+            return obj.status, (obj.status_since.isoformat() if obj.status_since else None)
+        # Once its last fix is older than OFFLINE_TIMEOUT_MINUTES we stop
+        # trusting the stored moving/stopped value entirely (a device that
+        # lost power mid-drive would otherwise show as permanently 'moving'
+        # forever) and instead color it purely by how long it's actually
+        # been silent: amber up to 24h, escalating to red beyond that -- no
+        # separate dead-grey tier for merely being stale. "Stale" here
+        # always means measuring the duration from the last GPS ping itself,
+        # since the stored status_since may be from a much older transition,
+        # or never set at all.
         if elapsed >= datetime.timedelta(hours=24):
-            return 'stopped_long'
-        return 'stopped'
+            return 'stopped_long', log.timestamp.isoformat()
+        return 'stopped', log.timestamp.isoformat()
+
+    def _live_status(self, obj):
+        return self._live_status_and_since(obj)[0]
 
     def get_live_status(self, obj):
-        return self._live_status(obj)
+        return self._live_status_and_since(obj)[0]
+
+    def get_status_since(self, obj):
+        return self._live_status_and_since(obj)[1]
 
 
 class ReceiveGPSSerializer(serializers.Serializer):
