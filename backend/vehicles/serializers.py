@@ -17,8 +17,12 @@ OFFLINE_TIMEOUT_MINUTES = 10
 # so a silence this long means it stopped (or lost signal) right after that
 # last fix, not that it's still cruising at 21kph a while later. Kept short
 # (not the full OFFLINE_TIMEOUT_MINUTES) so Live Tracking's 5s auto-sync
-# reflects an actual stop within a couple of polls, near real time.
-MOVING_STALE_SECONDS = 10
+# reflects an actual stop near real time. The default device report
+# interval is 10s (see GPS Devices' SMS config) -- 10s here raced against
+# that and flipped a genuinely still-moving vehicle to amber/Stopped for a
+# moment every single cycle, right before its next on-time fix arrived.
+# Set above the report interval with a buffer for normal network jitter.
+MOVING_STALE_SECONDS = 25
 
 
 class GPSLogSerializer(serializers.ModelSerializer):

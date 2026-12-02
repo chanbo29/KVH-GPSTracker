@@ -79,6 +79,7 @@ export const api = {
     },
     history:    (imei, date)  => get(`/vehicles/${imei}/history/${date ? `?date=${date}` : ''}`),
     historyDates: (imei, month) => get(`/vehicles/${imei}/history-dates/?month=${month}`),
+    recentTrack: (imei, minutes=15) => get(`/vehicles/${imei}/recent-track/?minutes=${minutes}`),
     receiveGPS: (data)       => post('/vehicles/receive-gps/', data),
   },
 

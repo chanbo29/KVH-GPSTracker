@@ -82,6 +82,23 @@ class VehicleViewSet(viewsets.ModelViewSet):
             )
         return Response(serializer.data, status=201)
 
+    @action(detail=True, methods=['get'], url_path='recent-track')
+    def recent_track(self, request, imei=None):
+        # Short, recent GPS trail for Live Tracking's route-trail line --
+        # distinct from `history` (a full day's playback log): this returns
+        # just the last few minutes of fixes so a vehicle that's already
+        # moving shows its recent path the moment the page loads, instead
+        # of starting with a blank trail that only builds up from scratch
+        # as new live fixes arrive after that.
+        vehicle = self.get_object()
+        try:
+            minutes = int(request.query_params.get('minutes', 15))
+        except ValueError:
+            minutes = 15
+        since = timezone.now() - datetime.timedelta(minutes=minutes)
+        logs = GPSLog.objects.filter(imei=vehicle.imei, timestamp__gte=since).order_by('timestamp')[:300]
+        return Response(GPSLogSerializer(logs, many=True).data)
+
     @action(detail=True, methods=['get'])
     def history(self, request, imei=None):
         vehicle = self.get_object()

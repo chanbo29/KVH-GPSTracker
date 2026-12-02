@@ -553,6 +553,7 @@ export default function LiveTracking() {
   const infoWins   = useRef({})   // one VehicleLabel overlay per vehicle, always visible
   const trailLines = useRef({})   // one forward-only route polyline per currently-moving vehicle
   const trailPoints = useRef({})  // accumulated live points per vehicle, keyed by imei
+  const seededTrails = useRef(new Set()) // imeis whose trail has already had its recent-history head-start fetched, so a moving vehicle's trail is visible immediately on page load (not just built up live from scratch) without re-fetching on every 5s poll
   const clusterer   = useRef(null) // MarkerClusterer instance -- owns show/hide of every vehicle marker
   const prevGrouped = useRef(new Set()) // imeis that were folded into a cluster badge as of the last redraw -- used to animate a vehicle "dropping out" the moment it un-clusters
   const vehiclesRef = useRef([])  // latest fleet data, read from map event listeners/timers
@@ -673,6 +674,19 @@ export default function LiveTracking() {
             icons: [{ icon: { path: window.google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 4, strokeColor: color }, offset: '100%' }],
           })
           trailPoints.current[v.imei] = []
+          // Give the trail a head start from its last ~15 minutes of real
+          // fixes, so a vehicle that was already moving before this page
+          // was opened shows its recent path right away instead of a blank
+          // line that only grows from this moment forward.
+          if (!seededTrails.current.has(v.imei)) {
+            seededTrails.current.add(v.imei)
+            api.vehicles.recentTrack(v.imei).then(logs => {
+              if (!trailLines.current[v.imei] || !Array.isArray(logs) || logs.length === 0) return
+              const seedPts = logs.map(l => ({ lat: parseFloat(l.latitude), lng: parseFloat(l.longitude) }))
+              trailPoints.current[v.imei] = [...seedPts, ...trailPoints.current[v.imei]]
+              trailLines.current[v.imei].setPath(trailPoints.current[v.imei])
+            }).catch(() => {})
+          }
         }
         const pts = trailPoints.current[v.imei]
         const last = pts[pts.length - 1]
@@ -684,6 +698,7 @@ export default function LiveTracking() {
         trailLines.current[v.imei].setMap(null)
         delete trailLines.current[v.imei]
         delete trailPoints.current[v.imei]
+        seededTrails.current.delete(v.imei) // re-seed fresh next time it starts moving again
       }
 
       const icon = mkIcon(dispStatus(v), v.course||0, v.type)
