@@ -7,6 +7,7 @@ import {
 import carIconUrl   from '../assets/vehicle-icons/car.png'
 import motorIconUrl from '../assets/vehicle-icons/motor.png'
 import { api } from '../api/client.js'
+import { restrictedGroups } from '../lib/currentUser.js'
 import { loadGoogleMaps } from '../lib/googleMapsLoader.js'
 import { MarkerClusterer } from '@googlemaps/markerclusterer'
 import { SuperClusterAlgorithm } from '@googlemaps/markerclusterer'
@@ -835,11 +836,13 @@ export default function LiveTracking() {
   // Fleet groups/folders, in first-seen order with "Ungrouped" always last
   // so a fleet that hasn't set up custom groups yet looks unchanged.
   const groupNames = (() => {
+    const myGroups = restrictedGroups()
     const seen = []
     list.forEach(v => { const g = v.group || 'Ungrouped'; if (!seen.includes(g)) seen.push(g) })
     // Include empty custom groups too (not yet carrying any vehicle) so a
-    // freshly-created group stays visible until something is assigned to it.
-    customGroups.forEach(g => { if (!seen.includes(g)) seen.push(g) })
+    // freshly-created group stays visible until something is assigned to it --
+    // but only ones this user is actually allowed to see, if they're restricted.
+    customGroups.forEach(g => { if (!seen.includes(g) && (!myGroups.length || myGroups.includes(g))) seen.push(g) })
     seen.sort((a,b) => a==='Ungrouped' ? 1 : b==='Ungrouped' ? -1 : a.localeCompare(b))
     return seen
   })()
@@ -847,10 +850,11 @@ export default function LiveTracking() {
   // status filter -- used for the per-row "move to group" picker so it
   // always offers the full set, not just whatever groupNames shows right now.
   const allGroupNames = (() => {
+    const myGroups = restrictedGroups()
     const seen = []
     vehicles.forEach(v => { const g = v.group || 'Ungrouped'; if (!seen.includes(g)) seen.push(g) })
-    customGroups.forEach(g => { if (!seen.includes(g)) seen.push(g) })
-    if (!seen.includes('Ungrouped')) seen.push('Ungrouped')
+    customGroups.forEach(g => { if (!seen.includes(g) && (!myGroups.length || myGroups.includes(g))) seen.push(g) })
+    if (!seen.includes('Ungrouped') && (!myGroups.length || myGroups.includes('Ungrouped'))) seen.push('Ungrouped')
     seen.sort((a,b) => a==='Ungrouped' ? 1 : b==='Ungrouped' ? -1 : a.localeCompare(b))
     return seen
   })()
