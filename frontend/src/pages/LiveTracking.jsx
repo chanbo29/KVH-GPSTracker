@@ -437,6 +437,12 @@ export default function LiveTracking() {
   // (Traccar-style multi-select) -- unchecking a vehicle hides its label
   // clutter on the map while leaving its colored pin in place. Empty set
   // means "show every label", so a fresh session looks exactly as before.
+  // hiddenLabels is a Set keyed by vehicle imei -- but a vehicle with no GPS
+  // device attached has no imei (null/''), so every such vehicle would share
+  // the SAME key and toggling one would silently toggle all of them. Devices
+  // with a real imei still use it (markers are keyed by it elsewhere); only
+  // the no-device case falls back to the vehicle's own unique vehicle_id.
+  const labelKey = v => v.imei || `vid-${v.vehicle_id}`
   const [hiddenLabels, setHiddenLabels] = useState(() => new Set())
   const hiddenLabelsRef = useRef(hiddenLabels)
   useEffect(() => {
@@ -519,16 +525,16 @@ export default function LiveTracking() {
   // label at once; indeterminate while the group is mixed.
   const [openGroupMenu, setOpenGroupMenu] = useState(null)
   const groupLabelState = (members) => {
-    const imeis = members.map(v => v.imei)
-    const hiddenCount = imeis.filter(id => hiddenLabels.has(id)).length
-    return { allHidden: hiddenCount === imeis.length && imeis.length > 0, someHidden: hiddenCount > 0 && hiddenCount < imeis.length }
+    const keys = members.map(v => labelKey(v))
+    const hiddenCount = keys.filter(id => hiddenLabels.has(id)).length
+    return { allHidden: hiddenCount === keys.length && keys.length > 0, someHidden: hiddenCount > 0 && hiddenCount < keys.length }
   }
   const toggleGroupLabels = (members) => {
-    const imeis = members.map(v => v.imei)
+    const keys = members.map(v => labelKey(v))
     const { allHidden } = groupLabelState(members)
     setHiddenLabels(prev => {
       const next = new Set(prev)
-      imeis.forEach(id => { if (allHidden) next.delete(id); else next.add(id) })
+      keys.forEach(id => { if (allHidden) next.delete(id); else next.add(id) })
       return next
     })
   }
@@ -866,9 +872,9 @@ export default function LiveTracking() {
             either way, this just declutters the map on request. */}
         <input
           type="checkbox"
-          checked={!hiddenLabels.has(v.imei)}
+          checked={!hiddenLabels.has(labelKey(v))}
           onClick={e => e.stopPropagation()}
-          onChange={() => toggleLabel(v.imei)}
+          onChange={() => toggleLabel(labelKey(v))}
           title="Show label on map"
           style={{ flexShrink:0, width:16, height:16, cursor:'pointer', accentColor:T.blue }}
         />
