@@ -11,7 +11,7 @@ import {
   LoadingStyles, Spinner, LoadingBar, Skel, SkeletonRows, SavingOverlay,
 } from '../components/Loading.jsx'
 import { useConfirm, useToast } from '../components/ui/UIProvider.jsx'
-import { loadCustomGroups } from '../lib/customGroups.js'
+import { loadCustomGroups, saveCustomGroup } from '../lib/customGroups.js'
 import { restrictedGroups } from '../lib/currentUser.js'
 
 const B = '#1B6BB5', G = '#059669', R = '#DC2626', A = '#D97706', NAVY = '#0F172A'
@@ -186,6 +186,7 @@ export default function Vehicles({ onNavigate }) {
   const [editVehicleId, setEditVehicleId] = useState(null)   // the vehicle's permanent vehicle_id — used to match it back up in local state after saving
   const [saving, setSaving] = useState(false)
   const [typeCustom, setTypeCustom] = useState(false)   // true while the Vehicle Type field shows a free-text box for a brand-new type
+  const [groupCustom, setGroupCustom] = useState(false) // true while the Group field shows a free-text box for a brand-new group
 
   const fld  = (k,v) => setForm(f=>({...f,[k]:v}))
   const fmtSIM = raw => {
@@ -221,6 +222,13 @@ export default function Vehicles({ onNavigate }) {
   /* ── Vehicle Type options — Car and Motor by default, plus any custom type already used on the fleet ── */
   const typeOptions = useMemo(() => [...new Set(['Car', 'Motor', ...(vehicles||[]).map(v=>v.type).filter(Boolean)])], [vehicles])
 
+  /* ── Group options — Ungrouped, any custom (empty) groups this user can see, plus groups already used on the fleet ── */
+  const groupOptions = useMemo(() => {
+    const myGroups = restrictedGroups()
+    const visibleCustomGroups = myGroups.length ? loadCustomGroups().filter(g => myGroups.includes(g)) : loadCustomGroups()
+    return [...new Set(['Ungrouped', ...visibleCustomGroups, ...(vehicles||[]).map(v=>v.group).filter(Boolean)])]
+  }, [vehicles])
+
   /* ── IMEIs already linked to another vehicle (excludes the one being edited) ── */
   const usedImeis = useMemo(() => new Set(
     vehicles
@@ -229,7 +237,7 @@ export default function Vehicles({ onNavigate }) {
   ), [vehicles, editId])
 
   /* ── Modals ─────────────────────────────────────────── */
-  const openAdd  = ()  => { setForm(BLANK); setEditId(null); setEditVehicleId(null); setTypeCustom(false); setModal('add') }
+  const openAdd  = ()  => { setForm(BLANK); setEditId(null); setEditVehicleId(null); setTypeCustom(false); setGroupCustom(false); setModal('add') }
   useEffect(() => {
     if (sessionStorage.getItem('kvh_menu_add') === 'vehicles') { sessionStorage.removeItem('kvh_menu_add'); openAdd() }
   }, [])
@@ -241,13 +249,16 @@ export default function Vehicles({ onNavigate }) {
     setEditId(v.imei || v.vehicle_id)
     setEditVehicleId(v.vehicle_id)
     setTypeCustom(false)
+    setGroupCustom(false)
     setModal('edit')
   }
-  const close = () => { setModal(null); setForm(BLANK); setEditId(null); setEditVehicleId(null); setTypeCustom(false) }
+  const close = () => { setModal(null); setForm(BLANK); setEditId(null); setEditVehicleId(null); setTypeCustom(false); setGroupCustom(false) }
 
   /* ── Save ───────────────────────────────────────────── */
   const save = async () => {
     if (!form.name.trim() || !form.plate.trim()) { toast('Name and plate are required', 'warning'); return }
+    const groupTyped = form.group?.trim()
+    if (groupTyped) saveCustomGroup(groupTyped) // so a brand-new group typed here shows up on other pages' pickers right away
     setSaving(true)
     try {
       if (modal==='add') {
@@ -518,10 +529,24 @@ export default function Vehicles({ onNavigate }) {
                   )}
                 </Field>
                 <Field label="Group">
-                  <FInput value={form.group} onChange={v=>fld('group',v)} placeholder="e.g. Delivery, Staff Cars" list="vehicle-group-suggestions"/>
-                  <datalist id="vehicle-group-suggestions">
-                    {(() => { const myGroups = restrictedGroups(); const visibleCustomGroups = myGroups.length ? loadCustomGroups().filter(g => myGroups.includes(g)) : loadCustomGroups(); return [...new Set([...visibleCustomGroups, ...(vehicles||[]).map(v=>v.group).filter(Boolean)])] })().map(g=><option key={g} value={g}/>)}
-                  </datalist>
+                  {groupCustom ? (
+                    <div style={{ display:'flex', gap:8 }}>
+                      <div style={{ flex:1 }}><FInput value={form.group} onChange={v=>fld('group',v)} placeholder="New group name"/></div>
+                      <button type="button"
+                        onClick={() => { setGroupCustom(false); fld('group','Ungrouped') }}
+                        title="Choose an existing group instead"
+                        style={{ padding:'0 14px', border:'1.5px solid #E2E8F0', borderRadius:11, background:'#FAFAFA', color:'#64748B', fontSize:14, cursor:'pointer' }}
+                      >×</button>
+                    </div>
+                  ) : (
+                    <FSelect value={form.group} onChange={v=>{
+                      if (v === '__custom__') { setGroupCustom(true); fld('group','') }
+                      else fld('group', v)
+                    }}>
+                      {groupOptions.map(g=><option key={g} value={g}>{g}</option>)}
+                      <option value="__custom__">+ Create new group…</option>
+                    </FSelect>
+                  )}
                 </Field>
                 {modal==='edit' && (
                   <div style={{ gridColumn:'1/-1' }}>
