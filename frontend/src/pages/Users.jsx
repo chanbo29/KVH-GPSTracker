@@ -632,51 +632,50 @@ export default function UsersPage() {
                       setGroupDraft('')
                       setVehicleGroupCustom(false)
                     }
+                    const toggleGroup = g => selected.includes(g) ? removeGroup(g) : addGroup(g)
                     return (
                       <>
-                        {selected.length > 0 && (
-                          <div style={{ display:'flex', flexWrap:'wrap', gap:6, marginBottom:8 }}>
-                            {selected.map(g => (
-                              <span key={g} style={{ display:'flex', alignItems:'center', gap:5, padding:'5px 6px 5px 10px', borderRadius:999, background:C.accentL, color:C.accent, fontSize:12, fontWeight:600 }}>
-                                {g}
-                                <X size={12} style={{ cursor:'pointer' }} onClick={() => removeGroup(g)} />
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        {vehicleGroupCustom ? (
-                          <div style={{ display:'flex', gap:8 }}>
-                            <input
-                              autoFocus
-                              value={groupDraft}
-                              onChange={e => setGroupDraft(e.target.value)}
-                              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitDraft() } }}
-                              placeholder="New group name"
-                              style={{ flex:1, padding:'9px 12px', border:'1px solid '+C.border, borderRadius:8, fontSize:13, color:C.navy, outline:'none' }}
-                            />
-                            <Btn onClick={commitDraft} title="Add this group">
-                              <Check size={13} />
-                            </Btn>
-                            <Btn onClick={() => { setVehicleGroupCustom(false); setGroupDraft('') }} title="Cancel">
-                              <X size={13} />
-                            </Btn>
-                          </div>
-                        ) : (
-                          <Select
-                            value=""
-                            onChange={v => { if (v === '__custom__') setVehicleGroupCustom(true); else if (v) addGroup(v) }}
-                            options={[
-                              { value:'', label: selected.length ? 'Add another group…' : 'All groups (no restriction)' },
-                              ...remaining.map(g => ({ value:g, label:g })),
-                              { value:'__custom__', label:'+ Create new group…' },
-                            ]}
-                            style={{ width:'100%' }}
-                          />
-                        )}
+                        <div style={{ border:'1px solid '+C.border, borderRadius:8, maxHeight:180, overflowY:'auto' }}>
+                          {vehicleGroups.length === 0 && !vehicleGroupCustom && (
+                            <div style={{ padding:'10px 12px', color:C.faint, fontSize:12.5 }}>No vehicle groups yet.</div>
+                          )}
+                          {vehicleGroups.map(g => {
+                            const checked = selected.includes(g)
+                            return (
+                              <label key={g} style={{ display:'flex', alignItems:'center', gap:9, padding:'9px 12px', cursor:'pointer', borderBottom:'1px solid '+C.border, background: checked ? C.accentL : 'transparent' }}>
+                                <input type="checkbox" checked={checked} onChange={() => toggleGroup(g)} style={{ width:15, height:15, accentColor:C.accent, cursor:'pointer' }} />
+                                <span style={{ fontSize:13, color:C.navy, fontWeight: checked ? 600 : 400 }}>{g}</span>
+                              </label>
+                            )
+                          })}
+                          {vehicleGroupCustom ? (
+                            <div style={{ display:'flex', gap:8, padding:'9px 12px' }}>
+                              <input
+                                autoFocus
+                                value={groupDraft}
+                                onChange={e => setGroupDraft(e.target.value)}
+                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitDraft() } }}
+                                placeholder="New group name"
+                                style={{ flex:1, padding:'7px 10px', border:'1px solid '+C.border, borderRadius:8, fontSize:13, color:C.navy, outline:'none' }}
+                              />
+                              <Btn onClick={commitDraft} title="Add this group">
+                                <Check size={13} />
+                              </Btn>
+                              <Btn onClick={() => { setVehicleGroupCustom(false); setGroupDraft('') }} title="Cancel">
+                                <X size={13} />
+                              </Btn>
+                            </div>
+                          ) : (
+                            <div onClick={() => setVehicleGroupCustom(true)}
+                              style={{ display:'flex', alignItems:'center', gap:9, padding:'9px 12px', cursor:'pointer', color:C.accent, fontWeight:600, fontSize:13 }}>
+                              <Plus size={15} /> Create new group…
+                            </div>
+                          )}
+                        </div>
                         <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
                           {selected.length
-                            ? 'This user only sees vehicles, devices, drivers, alerts, and history for the group(s) above.'
-                            : 'With no group picked, this user sees every vehicle group.'}
+                            ? `This user only sees vehicles, devices, drivers, alerts, and history for: ${selected.join(', ')}.`
+                            : 'With no group ticked, this user sees every vehicle group.'}
                         </div>
                       </>
                     )
