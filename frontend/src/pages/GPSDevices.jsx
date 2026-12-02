@@ -73,8 +73,10 @@ function PlateCombo({ value, onChange, vehicles, onKeyDown, onSelectVehicle }) {
   }, [])
 
   const q = value.trim().toLowerCase()
+  // Only offer vehicles that don't already have a device attached --
+  // one already assigned isn't a valid pick for a brand-new device.
   const matches = (vehicles || [])
-    .filter(v => v.plate && (!q || v.plate.toLowerCase().includes(q)))
+    .filter(v => v.plate && !v.imei && (!q || v.plate.toLowerCase().includes(q)))
 
   return (
     <div ref={wrapRef} style={{ position:'relative' }}>
@@ -96,7 +98,7 @@ function PlateCombo({ value, onChange, vehicles, onKeyDown, onSelectVehicle }) {
               onMouseLeave={e => { e.currentTarget.style.background = 'white' }}
             >
               <span style={{ fontFamily:'monospace', fontWeight:700 }}>{v.plate}</span>
-              <span style={{ color:'#94A3B8', fontSize:10.5 }}>{v.imei ? 'has a device' : 'no device yet'}{v.group && v.group !== 'Ungrouped' ? ` · ${v.group}` : ''}</span>
+              <span style={{ color:'#94A3B8', fontSize:10.5 }}>{v.group && v.group !== 'Ungrouped' ? v.group : 'no device yet'}</span>
             </button>
           ))}
         </div>
@@ -165,6 +167,12 @@ export default function GPSDevices() {
       ? vehicles.find(v => v.plate?.trim().toUpperCase() === plateTyped.toUpperCase())
       : null
     const makeVehicle = plateTyped.length > 0
+    if (existingVehicle?.imei) {
+      // Already has a different device attached -- don't silently steal it.
+      setQuickError(`${existingVehicle.plate} already has a GPS device attached.`)
+      setQuickSaving(false)
+      return
+    }
     try {
       if (existingVehicle) {
         // The typed/picked plate already exists on the Vehicles page — link
