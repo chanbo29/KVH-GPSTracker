@@ -1,3 +1,5 @@
+import { restrictedGroup, filterVehiclesByGroup } from '../lib/currentUser.js'
+
 const BASE = '/api'
 
 async function request(url, options = {}) {
@@ -48,32 +50,76 @@ const del   = (url)       => request(url, { method: 'DELETE'  })
 export const api = {
 
   vehicles: {
-    list:       ()           => get('/vehicles/'),
+    // Filtered client-side to the logged-in user's assigned Vehicle Group,
+    // if they have one (see lib/currentUser.js) -- unrestricted users
+    // (admins, or anyone with no group set) see every vehicle unchanged.
+    list:       async ()     => filterVehiclesByGroup(await get('/vehicles/')),
     create:     (data)       => post('/vehicles/', data),
     update:     (imei, data) => patch(`/vehicles/${imei}/`, data),
     delete:     (imei)       => del(`/vehicles/${imei}/`),
-    stats:      ()           => get('/vehicles/stats/'),
+    stats:      async () => {
+      const group = restrictedGroup()
+      if (!group) return get('/vehicles/stats/')
+      // A restricted user's dashboard counts only their own group's
+      // vehicles/alerts, computed here instead of trusting the server's
+      // fleet-wide aggregate (which has no notion of vehicle groups).
+      const [vehicles, alerts] = await Promise.all([
+        get('/vehicles/').then(filterVehiclesByGroup),
+        get('/alerts/'),
+      ])
+      const imeis = new Set(vehicles.map(v => v.imei))
+      return {
+        total:   vehicles.length,
+        moving:  vehicles.filter(v => v.status === 'moving').length,
+        stopped: vehicles.filter(v => v.status === 'stopped').length,
+        online:  vehicles.filter(v => v.status !== 'offline').length,
+        offline: vehicles.filter(v => v.status === 'offline').length,
+        alerts:  alerts.filter(a => a.status === 'unread' && imeis.has(a.imei)).length,
+      }
+    },
     history:    (imei, date)  => get(`/vehicles/${imei}/history/${date ? `?date=${date}` : ''}`),
     historyDates: (imei, month) => get(`/vehicles/${imei}/history-dates/?month=${month}`),
     receiveGPS: (data)       => post('/vehicles/receive-gps/', data),
   },
 
   drivers: {
-    list:   ()           => get('/drivers/'),
+    // Only drivers currently assigned to a vehicle in the user's group
+    // (a driver with no vehicle, or one in another group, is left out).
+    list:   async () => {
+      const group = restrictedGroup()
+      if (!group) return get('/drivers/')
+      const [drivers, vehicles] = await Promise.all([get('/drivers/'), get('/vehicles/').then(filterVehiclesByGroup)])
+      const plates = new Set(vehicles.map(v => v.plate))
+      return drivers.filter(d => plates.has(d.vehicle))
+    },
     create: (data)       => post('/drivers/', data),
     update: (id, data)   => patch(`/drivers/${id}/`, data),
     delete: (id)         => del(`/drivers/${id}/`),
   },
 
   alerts: {
-    list:        ()         => get('/alerts/'),
+    // Only alerts raised by a vehicle in the user's group.
+    list:        async () => {
+      const group = restrictedGroup()
+      if (!group) return get('/alerts/')
+      const [alerts, vehicles] = await Promise.all([get('/alerts/'), get('/vehicles/').then(filterVehiclesByGroup)])
+      const imeis = new Set(vehicles.map(v => v.imei))
+      return alerts.filter(a => imeis.has(a.imei))
+    },
     update:      (id, data) => patch(`/alerts/${id}/`, data),
     delete:      (id)       => del(`/alerts/${id}/`),
     markAllRead: ()         => post('/alerts/mark-all-read/', {}),
   },
 
   devices: {
-    list:   ()           => get('/devices/'),
+    // Only GPS devices attached to a vehicle (by IMEI) in the user's group.
+    list:   async () => {
+      const group = restrictedGroup()
+      if (!group) return get('/devices/')
+      const [devices, vehicles] = await Promise.all([get('/devices/'), get('/vehicles/').then(filterVehiclesByGroup)])
+      const imeis = new Set(vehicles.map(v => v.imei))
+      return devices.filter(d => imeis.has(d.imei))
+    },
     create: (data)       => post('/devices/', data),
     update: (id, data)   => patch(`/devices/${id}/`, data),
     delete: (id)         => del(`/devices/${id}/`),

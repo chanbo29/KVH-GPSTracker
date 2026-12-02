@@ -299,6 +299,7 @@ class ClientViewSet(viewsets.ModelViewSet):
                 role        = request.data.get('role', 'staff'),
                 status      = request.data.get('status', 'active'),
                 permissions = perms_json,
+                vehicle_group = request.data.get('vehicle_group', ''),
                 last_login  = 'Never',
             )
             client.save()
@@ -325,6 +326,8 @@ class ClientViewSet(viewsets.ModelViewSet):
             instance.role = request.data['role']
         if 'status' in request.data:
             instance.status = request.data['status']
+        if 'vehicle_group' in request.data:
+            instance.vehicle_group = request.data['vehicle_group']
 
         # Only update password if provided
         if 'password' in request.data and request.data['password']:
@@ -413,13 +416,16 @@ def client_login(request):
     except Exception:
         perms = []
 
-    # Admin always gets full access
+    # Admin always gets full access -- including to every vehicle group,
+    # regardless of what's stored on the record.
+    vehicle_group = client.vehicle_group
     if client.role == 'admin':
         perms = [
             'dashboard', 'live', 'vehicles', 'history',
             'alerts', 'drivers', 'geofences', 'reports',
             'devices', 'users', 'settings',
         ]
+        vehicle_group = ''
 
     print(f"=== LOGIN SUCCESS: {username} | Role: {client.role} | Perms: {perms} ===")
 
@@ -431,6 +437,7 @@ def client_login(request):
         'role':        client.role,
         'status':      client.status,
         'permissions': perms,
+        'vehicle_group': vehicle_group,
     })
  
 class MaintenanceLogViewSet(viewsets.ModelViewSet):

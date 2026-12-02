@@ -119,6 +119,11 @@ class Client(models.Model):
     role        = models.CharField(max_length=20,  db_column='Role',        default='staff')
     status      = models.CharField(max_length=20,  db_column='Status',      default='active')
     permissions = models.TextField(db_column='Permissions', default='[]')
+    # Restricts this user to one Vehicle group (the same free-text group a
+    # vehicle is tagged with on the Vehicles/GPS Devices pages) -- blank
+    # means unrestricted, see every group. Admins always see every group
+    # regardless of this value (enforced in the login response below).
+    vehicle_group = models.CharField(max_length=100, db_column='VehicleGroup', default='', blank=True)
     last_login  = models.CharField(max_length=50,  db_column='LastLogin',   default='Never')
     created_at  = models.DateTimeField(auto_now_add=True, db_column='CreatedAt')
 

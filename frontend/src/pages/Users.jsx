@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus, Search, Edit, Trash2, Check, Eye, EyeOff,
-         Shield, User, Users, Lock, Mail, Settings } from 'lucide-react'
+         Shield, User, Users, Lock, Mail, Settings, Car } from 'lucide-react'
 import { C }       from '../constants/colors.js'
 import { useApi }  from '../hooks/useApi.js'
 import { api }     from '../api/client.js'
@@ -92,7 +92,7 @@ const loadRoles = () => {
 }
 const saveRoles = roles => localStorage.setItem('kvh_roles', JSON.stringify(roles))
 
-const INIT_USER = { username:'', email:'', password:'', role_id:'', role:'staff', status:'active', permissions:[] }
+const INIT_USER = { username:'', email:'', password:'', role_id:'', role:'staff', status:'active', permissions:[], vehicle_group:'' }
 const INIT_ROLE = { name:'', permissions:[] }
 
 function RoleBadge({ name, isAdmin }) {
@@ -212,6 +212,8 @@ export default function UsersPage() {
   const confirm = useConfirm()
   const toast   = useToast()
   const { data:users, setData:setUsers, loading } = useApi(api.clients.list)
+  const { data:vehicles } = useApi(api.vehicles.list)
+  const vehicleGroups = [...new Set((vehicles||[]).map(v => v.group).filter(Boolean))]
 
   const [tab,        setTab]        = useState('users')
   const [roles,      setRoles]      = useState(loadRoles)
@@ -259,6 +261,7 @@ export default function UsersPage() {
         role:        userForm.is_admin ? 'admin' : 'staff',
         status:      'active',
         permissions: userForm.is_admin ? ALL_PAGES.map(p => p.key) : (selectedRole ? selectedRole.permissions : []),
+        vehicle_group: userForm.is_admin ? '' : (userForm.vehicle_group || ''),
       }
       if (userForm.password) payload.password = userForm.password
       if (modal === 'add-user') {
@@ -299,7 +302,7 @@ export default function UsersPage() {
   }
 
   const openAddUser  = ()   => { setUserForm(INIT_USER); setShowPass(false); setModal('add-user') }
-  const openEditUser = row  => { setUserForm({ ...row, password:'', role_id:'', is_admin: row.role==='admin', permissions: Array.isArray(row.permissions) ? row.permissions : [] }); setShowPass(false); setModal('edit-user') }
+  const openEditUser = row  => { setUserForm({ ...row, password:'', role_id:'', is_admin: row.role==='admin', permissions: Array.isArray(row.permissions) ? row.permissions : [], vehicle_group: row.vehicle_group || '' }); setShowPass(false); setModal('edit-user') }
   const openAddRole  = ()   => { setRoleForm(INIT_ROLE); setEditRoleId(null); setModal('add-role') }
   const openEditRole = role => { setRoleForm({ name: role.name, permissions: role.permissions }); setEditRoleId(role.id); setModal('add-role') }
 
@@ -425,6 +428,10 @@ export default function UsersPage() {
                   { key:'permissions', label:'Page Access', render:(v,r) => r.role==='admin'
                     ? <span style={{ color:C.green, fontSize:11, fontWeight:600 }}>Full Access</span>
                     : <span style={{ color:C.muted, fontSize:11 }}>{Array.isArray(v)?v.length:0} pages</span>
+                  },
+                  { key:'vehicle_group', label:'Vehicle Group', render:(v,r) => r.role==='admin' || !v
+                    ? <span style={{ color:C.faint, fontSize:11 }}>All groups</span>
+                    : <Badge status="online" label={v} />
                   },
                   { key:'last_login', label:'Last Login' },
                 ]}
@@ -593,6 +600,30 @@ export default function UsersPage() {
               </div>
             </div>
 
+            <div style={{ marginBottom:16 }}>
+              <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:6, display:'flex', alignItems:'center', gap:8 }}>
+                <div style={{ width:24, height:24, borderRadius:6, background:'#EFF6FF', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                  <Car size={13} color={C.accent} />
+                </div>
+                Vehicle Group Access
+              </div>
+              {userForm.is_admin ? (
+                <div style={{ color:C.faint, fontSize:11.5, padding:'8px 2px' }}>Admins always see every vehicle group.</div>
+              ) : (
+                <>
+                  <Select
+                    value={userForm.vehicle_group || ''}
+                    onChange={v => setUF('vehicle_group')(v)}
+                    options={[{ value:'', label:'All groups (no restriction)' }, ...vehicleGroups.map(g => ({ value:g, label:g }))]}
+                    style={{ width:'100%' }}
+                  />
+                  <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
+                    When a group is picked, this user only sees vehicles, devices, drivers, alerts, and history for that group.
+                  </div>
+                </>
+              )}
+            </div>
+
             <div style={{ display:'flex', gap:8, justifyContent:'flex-end' }}>
               <Btn onClick={() => { setModal(null); setUserForm(INIT_USER) }}>Cancel</Btn>
               <Btn variant="primary" onClick={saveUser} disabled={saving||!userForm.username||!userForm.email}>
@@ -680,6 +711,15 @@ export default function UsersPage() {
               </div>
             ) : (
               <GroupedPermissionBadges permissions={Array.isArray(viewU.permissions) ? viewU.permissions : []} compact />
+            )}
+          </div>
+
+          <div style={{ marginBottom:16 }}>
+            <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:10 }}>Vehicle Group Access</div>
+            {viewU.role === 'admin' || !viewU.vehicle_group ? (
+              <div style={{ color:C.muted, fontSize:13 }}>All groups</div>
+            ) : (
+              <Badge status="online" label={viewU.vehicle_group} />
             )}
           </div>
 

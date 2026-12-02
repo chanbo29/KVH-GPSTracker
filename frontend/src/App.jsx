@@ -48,6 +48,7 @@ import CmExpensePersons from './pages/carmaint/CmExpensePersons.jsx'
 import CmVehicleSettings from './pages/carmaint/CmVehicleSettings.jsx'
 import About      from './pages/About.jsx'
 import ConfigInfo from './pages/ConfigInfo.jsx'
+import { setCurrentUser } from './lib/currentUser.js'
 
 /* ── Admin fallback ──────────────────────────────────────────── */
 const ADMIN_USER = {
@@ -57,6 +58,7 @@ const ADMIN_USER = {
   email:       'admin@kvh.com',
   role:        'admin',
   status:      'active',
+  vehicle_group: '',   // admin is never restricted to one vehicle group
   permissions: [
     'dashboard','live','vehicles','history','alerts',
     'geofences','reports','devices','users','settings',
@@ -206,6 +208,13 @@ export default function App() {
     else      clearSession()
   }, [user])
 
+  /* ── Mirror the logged-in user into the API-layer singleton, so
+     api/client.js can apply the Vehicle Group restriction without every
+     page having to pass `user` down to every call site. ──────────── */
+  useEffect(() => {
+    setCurrentUser(user)
+  }, [user])
+
   /* ── Responsive detection ──────────────────────────────── */
   useEffect(() => {
     const handler = () => setMobile(isMobileNow())
@@ -221,7 +230,7 @@ export default function App() {
         const fresh = await api.clients.get(user.client_id)
         if (fresh.status === 'inactive') { handleLogout(); return }
         setUser(prev => {
-          const next = { ...prev, permissions: fresh.permissions ?? prev.permissions, name: fresh.name ?? prev.name }
+          const next = { ...prev, permissions: fresh.permissions ?? prev.permissions, name: fresh.name ?? prev.name, vehicle_group: fresh.vehicle_group ?? prev.vehicle_group }
           saveSession(next)
           return next
         })

@@ -197,7 +197,7 @@ class ClientSerializer(serializers.ModelSerializer):
     class Meta:
         model  = Client
         fields = ['client_id', 'name', 'username', 'email', 'password',
-                  'role', 'status', 'permissions', 'last_login', 'created_at']
+                  'role', 'status', 'permissions', 'vehicle_group', 'last_login', 'created_at']
         read_only_fields = ['client_id', 'created_at']
         extra_kwargs = {
             'password':   { 'required': False, 'default': '',      'allow_blank': True },
@@ -205,6 +205,7 @@ class ClientSerializer(serializers.ModelSerializer):
             'status':     { 'required': False, 'default': 'active' },
             'last_login': { 'required': False, 'default': 'Never'  },
             'email':      { 'required': False, 'default': '',      'allow_blank': True },
+            'vehicle_group': { 'required': False, 'default': '',   'allow_blank': True },
         }
 
     def get_permissions(self, obj):
