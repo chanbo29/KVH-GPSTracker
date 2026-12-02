@@ -1,4 +1,4 @@
-import { restrictedGroup, filterVehiclesByGroup } from '../lib/currentUser.js'
+import { restrictedGroups, filterVehiclesByGroup } from '../lib/currentUser.js'
 
 const BASE = '/api'
 
@@ -58,8 +58,8 @@ export const api = {
     update:     (imei, data) => patch(`/vehicles/${imei}/`, data),
     delete:     (imei)       => del(`/vehicles/${imei}/`),
     stats:      async () => {
-      const group = restrictedGroup()
-      if (!group) return get('/vehicles/stats/')
+      const groups = restrictedGroups()
+      if (!groups.length) return get('/vehicles/stats/')
       // A restricted user's dashboard counts only their own group's
       // vehicles/alerts, computed here instead of trusting the server's
       // fleet-wide aggregate (which has no notion of vehicle groups).
@@ -86,8 +86,8 @@ export const api = {
     // Only drivers currently assigned to a vehicle in the user's group
     // (a driver with no vehicle, or one in another group, is left out).
     list:   async () => {
-      const group = restrictedGroup()
-      if (!group) return get('/drivers/')
+      const groups = restrictedGroups()
+      if (!groups.length) return get('/drivers/')
       const [drivers, vehicles] = await Promise.all([get('/drivers/'), get('/vehicles/').then(filterVehiclesByGroup)])
       const plates = new Set(vehicles.map(v => v.plate))
       return drivers.filter(d => plates.has(d.vehicle))
@@ -100,8 +100,8 @@ export const api = {
   alerts: {
     // Only alerts raised by a vehicle in the user's group.
     list:        async () => {
-      const group = restrictedGroup()
-      if (!group) return get('/alerts/')
+      const groups = restrictedGroups()
+      if (!groups.length) return get('/alerts/')
       const [alerts, vehicles] = await Promise.all([get('/alerts/'), get('/vehicles/').then(filterVehiclesByGroup)])
       const imeis = new Set(vehicles.map(v => v.imei))
       return alerts.filter(a => imeis.has(a.imei))
@@ -114,8 +114,8 @@ export const api = {
   devices: {
     // Only GPS devices attached to a vehicle (by IMEI) in the user's group.
     list:   async () => {
-      const group = restrictedGroup()
-      if (!group) return get('/devices/')
+      const groups = restrictedGroups()
+      if (!groups.length) return get('/devices/')
       const [devices, vehicles] = await Promise.all([get('/devices/'), get('/vehicles/').then(filterVehiclesByGroup)])
       const imeis = new Set(vehicles.map(v => v.imei))
       return devices.filter(d => imeis.has(d.imei))

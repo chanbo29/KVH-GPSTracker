@@ -123,7 +123,7 @@ class Client(models.Model):
     # vehicle is tagged with on the Vehicles/GPS Devices pages) -- blank
     # means unrestricted, see every group. Admins always see every group
     # regardless of this value (enforced in the login response below).
-    vehicle_group = models.CharField(max_length=100, db_column='VehicleGroup', default='', blank=True)
+    vehicle_group = models.CharField(max_length=255, db_column='VehicleGroup', default='', blank=True)  # comma-separated list of groups
     last_login  = models.CharField(max_length=50,  db_column='LastLogin',   default='Never')
     created_at  = models.DateTimeField(auto_now_add=True, db_column='CreatedAt')
 

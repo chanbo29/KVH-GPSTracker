@@ -8,6 +8,10 @@
    the app's existing permission system (page access is also enforced
    purely in the browser, not by the Django API), so it's a UI-level
    restriction for staff convenience, not a hard security boundary.
+
+   A user can be assigned MORE THAN ONE vehicle group -- the backend
+   stores that as a single comma-separated string (Client.vehicle_group),
+   so this module is where it gets parsed into a real array.
    ────────────────────────────────────────────────────────────────── */
 
 let currentUser = null
@@ -20,15 +24,16 @@ export function getCurrentUser() {
   return currentUser
 }
 
-/** The group a non-admin user is restricted to, or '' if unrestricted. */
-export function restrictedGroup() {
-  if (!currentUser || currentUser.role === 'admin') return ''
-  return currentUser.vehicle_group || ''
+/** The groups a non-admin user is restricted to, or [] if unrestricted. */
+export function restrictedGroups() {
+  if (!currentUser || currentUser.role === 'admin') return []
+  const raw = currentUser.vehicle_group || ''
+  return raw.split(',').map(s => s.trim()).filter(Boolean)
 }
 
-/** Filters a list of vehicles down to the current user's assigned group (no-op if unrestricted). */
+/** Filters a list of vehicles down to the current user's assigned groups (no-op if unrestricted). */
 export function filterVehiclesByGroup(vehicles) {
-  const g = restrictedGroup()
-  if (!g || !Array.isArray(vehicles)) return vehicles
-  return vehicles.filter(v => v.group === g)
+  const groups = restrictedGroups()
+  if (!groups.length || !Array.isArray(vehicles)) return vehicles
+  return vehicles.filter(v => groups.includes(v.group))
 }

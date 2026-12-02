@@ -13,7 +13,7 @@ import Table       from '../components/ui/Table.jsx'
 import Badge       from '../components/ui/Badge.jsx'
 import PageHeader  from '../components/ui/PageHeader.jsx'
 import { useConfirm, useToast } from '../components/ui/UIProvider.jsx'
-import { loadCustomGroups } from '../lib/customGroups.js'
+import { loadCustomGroups, saveCustomGroup } from '../lib/customGroups.js'
 import {
   LoadingStyles,
   Spinner,
@@ -94,6 +94,9 @@ const loadRoles = () => {
 const saveRoles = roles => localStorage.setItem('kvh_roles', JSON.stringify(roles))
 
 const INIT_USER = { username:'', email:'', password:'', role_id:'', role:'staff', status:'active', permissions:[], vehicle_group:'' }
+// vehicle_group is stored as a single comma-separated string (a user can belong to more than one group)
+const splitGroups = s => (s || '').split(',').map(x => x.trim()).filter(Boolean)
+const joinGroups  = arr => arr.join(',')
 const INIT_ROLE = { name:'', permissions:[] }
 
 function RoleBadge({ name, isAdmin }) {
@@ -227,6 +230,7 @@ export default function UsersPage() {
   const [saving,     setSaving]     = useState(false)
   const [editRoleId, setEditRoleId] = useState(null)
   const [vehicleGroupCustom, setVehicleGroupCustom] = useState(false)
+  const [groupDraft, setGroupDraft] = useState('')
 
   const setUF = k => v => setUserForm(f => ({ ...f, [k]: v }))
   const setRF = k => v => setRoleForm(f => ({ ...f, [k]: v }))
@@ -433,7 +437,9 @@ export default function UsersPage() {
                   },
                   { key:'vehicle_group', label:'Vehicle Group', render:(v,r) => r.role==='admin' || !v
                     ? <span style={{ color:C.faint, fontSize:11 }}>All groups</span>
-                    : <Badge status="online" label={v} />
+                    : <div style={{ display:'flex', flexWrap:'wrap', gap:4 }}>
+                        {splitGroups(v).map(g => <Badge key={g} status="online" label={g} />)}
+                      </div>
                   },
                   { key:'last_login', label:'Last Login' },
                 ]}
@@ -613,34 +619,68 @@ export default function UsersPage() {
                 <div style={{ color:C.faint, fontSize:11.5, padding:'8px 2px' }}>Admins always see every vehicle group.</div>
               ) : (
                 <>
-                  {vehicleGroupCustom ? (
-                    <div style={{ display:'flex', gap:8 }}>
-                      <input
-                        autoFocus
-                        value={userForm.vehicle_group || ''}
-                        onChange={e => setUF('vehicle_group')(e.target.value)}
-                        placeholder="New group name"
-                        style={{ flex:1, padding:'9px 12px', border:'1px solid '+C.border, borderRadius:8, fontSize:13, color:C.navy, outline:'none' }}
-                      />
-                      <Btn onClick={() => { setVehicleGroupCustom(false); setUF('vehicle_group')('') }} title="Choose an existing group instead">
-                        <X size={13} />
-                      </Btn>
-                    </div>
-                  ) : (
-                    <Select
-                      value={userForm.vehicle_group || ''}
-                      onChange={v => { if (v === '__custom__') { setVehicleGroupCustom(true); setUF('vehicle_group')('') } else setUF('vehicle_group')(v) }}
-                      options={[
-                        { value:'', label:'All groups (no restriction)' },
-                        ...vehicleGroups.map(g => ({ value:g, label:g })),
-                        { value:'__custom__', label:'+ Create new group…' },
-                      ]}
-                      style={{ width:'100%' }}
-                    />
-                  )}
-                  <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
-                    When a group is picked, this user only sees vehicles, devices, drivers, alerts, and history for that group.
-                  </div>
+                  {(() => {
+                    const selected = splitGroups(userForm.vehicle_group)
+                    const remaining = vehicleGroups.filter(g => !selected.includes(g))
+                    const removeGroup = g => setUF('vehicle_group')(joinGroups(selected.filter(x => x !== g)))
+                    const addGroup = g => setUF('vehicle_group')(joinGroups([...selected, g]))
+                    const commitDraft = () => {
+                      const clean = groupDraft.trim()
+                      if (!clean) { setVehicleGroupCustom(false); return }
+                      saveCustomGroup(clean)
+                      if (!selected.includes(clean)) addGroup(clean)
+                      setGroupDraft('')
+                      setVehicleGroupCustom(false)
+                    }
+                    return (
+                      <>
+                        {selected.length > 0 && (
+                          <div style={{ display:'flex', flexWrap:'wrap', gap:6, marginBottom:8 }}>
+                            {selected.map(g => (
+                              <span key={g} style={{ display:'flex', alignItems:'center', gap:5, padding:'5px 6px 5px 10px', borderRadius:999, background:C.accentL, color:C.accent, fontSize:12, fontWeight:600 }}>
+                                {g}
+                                <X size={12} style={{ cursor:'pointer' }} onClick={() => removeGroup(g)} />
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {vehicleGroupCustom ? (
+                          <div style={{ display:'flex', gap:8 }}>
+                            <input
+                              autoFocus
+                              value={groupDraft}
+                              onChange={e => setGroupDraft(e.target.value)}
+                              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitDraft() } }}
+                              placeholder="New group name"
+                              style={{ flex:1, padding:'9px 12px', border:'1px solid '+C.border, borderRadius:8, fontSize:13, color:C.navy, outline:'none' }}
+                            />
+                            <Btn onClick={commitDraft} title="Add this group">
+                              <Check size={13} />
+                            </Btn>
+                            <Btn onClick={() => { setVehicleGroupCustom(false); setGroupDraft('') }} title="Cancel">
+                              <X size={13} />
+                            </Btn>
+                          </div>
+                        ) : (
+                          <Select
+                            value=""
+                            onChange={v => { if (v === '__custom__') setVehicleGroupCustom(true); else if (v) addGroup(v) }}
+                            options={[
+                              { value:'', label: selected.length ? 'Add another group…' : 'All groups (no restriction)' },
+                              ...remaining.map(g => ({ value:g, label:g })),
+                              { value:'__custom__', label:'+ Create new group…' },
+                            ]}
+                            style={{ width:'100%' }}
+                          />
+                        )}
+                        <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
+                          {selected.length
+                            ? 'This user only sees vehicles, devices, drivers, alerts, and history for the group(s) above.'
+                            : 'With no group picked, this user sees every vehicle group.'}
+                        </div>
+                      </>
+                    )
+                  })()}
                 </>
               )}
             </div>
@@ -740,7 +780,9 @@ export default function UsersPage() {
             {viewU.role === 'admin' || !viewU.vehicle_group ? (
               <div style={{ color:C.muted, fontSize:13 }}>All groups</div>
             ) : (
-              <Badge status="online" label={viewU.vehicle_group} />
+              <div style={{ display:'flex', flexWrap:'wrap', gap:6 }}>
+                {splitGroups(viewU.vehicle_group).map(g => <Badge key={g} status="online" label={g} />)}
+              </div>
             )}
           </div>
 
