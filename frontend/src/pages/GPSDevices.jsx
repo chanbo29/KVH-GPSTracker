@@ -28,7 +28,6 @@ function DriverCombo({ value, onChange, drivers, onKeyDown }) {
   const q = value.trim().toLowerCase()
   const matches = (drivers || [])
     .filter(d => !q || d.name?.toLowerCase().includes(q))
-    .slice(0, 6)
 
   return (
     <div ref={wrapRef} style={{ position:'relative' }}>
@@ -41,7 +40,7 @@ function DriverCombo({ value, onChange, drivers, onKeyDown }) {
         style={{ width:'100%', padding:'8px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', boxSizing:'border-box' }}
       />
       {open && matches.length > 0 && (
-        <div style={{ position:'absolute', top:'calc(100% + 4px)', left:0, right:0, background:'white', border:'1.5px solid #E2E8F0', borderRadius:8, boxShadow:'0 8px 24px rgba(0,0,0,.12)', zIndex:40, maxHeight:180, overflowY:'auto' }}>
+        <div style={{ position:'absolute', top:'calc(100% + 4px)', left:0, right:0, background:'white', border:'1.5px solid #E2E8F0', borderRadius:8, boxShadow:'0 8px 24px rgba(0,0,0,.12)', zIndex:40, maxHeight:260, overflowY:'auto' }}>
           {matches.map(d => (
             <button key={d.driver_id} type="button"
               onClick={() => { onChange(d.name); setOpen(false) }}
