@@ -62,7 +62,7 @@ function DriverCombo({ value, onChange, drivers, onKeyDown }) {
   )
 }
 
-function PlateCombo({ value, onChange, vehicles, onKeyDown }) {
+function PlateCombo({ value, onChange, vehicles, onKeyDown, onSelectVehicle }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef(null)
 
@@ -90,7 +90,7 @@ function PlateCombo({ value, onChange, vehicles, onKeyDown }) {
         <div style={{ position:'absolute', top:'calc(100% + 4px)', left:0, right:0, background:'white', border:'1.5px solid #E2E8F0', borderRadius:8, boxShadow:'0 8px 24px rgba(0,0,0,.12)', zIndex:40, maxHeight:260, overflowY:'auto' }}>
           {matches.map(v => (
             <button key={v.vehicle_id} type="button"
-              onClick={() => { onChange(v.plate); setOpen(false) }}
+              onClick={() => { onChange(v.plate); setOpen(false); if (onSelectVehicle) onSelectVehicle(v) }}
               style={{ width:'100%', textAlign:'left', padding:'8px 10px', border:'none', borderBottom:'1px solid #F8FAFC', background:'white', cursor:'pointer', fontSize:12.5, color:'#0F172A', display:'flex', alignItems:'center', justifyContent:'space-between', gap:8 }}
               onMouseEnter={e => { e.currentTarget.style.background = '#F8FAFC' }}
               onMouseLeave={e => { e.currentTarget.style.background = 'white' }}
@@ -139,6 +139,8 @@ export default function GPSDevices() {
     if (!v) return null
     return v.owner && v.owner !== 'Unassigned' ? v.owner : null
   }
+
+  const plateFor = imei => vehicles.find(v => v.imei === imei)?.plate || null
 
   const filtered = devices.filter(d =>
     !search || d.imei?.includes(search) || d.model?.toLowerCase().includes(search.toLowerCase()) || driverFor(d.imei)?.toLowerCase().includes(search.toLowerCase())
@@ -333,7 +335,7 @@ export default function GPSDevices() {
         <table style={{ width:'100%', borderCollapse:'collapse' }}>
           <thead>
             <tr style={{ background:'#F8FAFC' }}>
-              {['Device','IMEI','SIM','Driver','Protocol','Status','Actions'].map(h => (
+              {['Device','IMEI','SIM','Plate','Driver','Protocol','Status','Actions'].map(h => (
                 <th key={h} style={{ padding:'13px 16px', textAlign:'left', fontSize:12, fontWeight:700, color:'#64748B', letterSpacing:.5, textTransform:'uppercase', borderBottom:'1px solid #E2E8F0' }}>{h}</th>
               ))}
             </tr>
@@ -367,6 +369,27 @@ export default function GPSDevices() {
                     onKeyDown={quickKeyDown}
                     placeholder="SIM number"
                     style={{ width:'100%', padding:'8px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', boxSizing:'border-box' }}
+                  />
+                </td>
+                <td style={{ padding:'10px 16px' }}>
+                  <PlateCombo
+                    value={quick.plate}
+                    onChange={v => setQuick(q => ({ ...q, plate: v }))}
+                    vehicles={vehicles}
+                    onKeyDown={quickKeyDown}
+                    onSelectVehicle={v => {
+                      // Picking an existing vehicle's plate auto-fills the rest of
+                      // its info instead of leaving it to be typed again.
+                      setQuickCustomType(false)
+                      setQuickCustomGroup(false)
+                      setQuick(q => ({
+                        ...q,
+                        plate:  v.plate,
+                        type:   v.type || q.type,
+                        driver: (v.owner && v.owner !== 'Unassigned') ? v.owner : q.driver,
+                        group:  v.group || q.group,
+                      }))
+                    }}
                   />
                 </td>
                 <td style={{ padding:'10px 16px' }}>
@@ -423,8 +446,8 @@ export default function GPSDevices() {
               return (
                 <tr style={{ background:'#EFF6FF', borderBottom:'1px solid #E2E8F0' }}>
                   <td/>
-                  <td colSpan={5} style={{ padding:'0 16px 14px' }}>
-                    <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:10, maxWidth:480 }}>
+                  <td colSpan={7} style={{ padding:'0 16px 14px' }}>
+                    <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, maxWidth:320 }}>
                       <div>
                         <div style={fieldLabel}>Vehicle type</div>
                         {quickCustomType ? (
@@ -456,10 +479,6 @@ export default function GPSDevices() {
                             <option value="__custom__">+ New type…</option>
                           </select>
                         )}
-                      </div>
-                      <div>
-                        <div style={fieldLabel}>Number plate</div>
-                        <PlateCombo value={quick.plate} onChange={v => setQuick(q => ({ ...q, plate: v }))} vehicles={vehicles} onKeyDown={quickKeyDown} />
                       </div>
                       <div>
                         <div style={fieldLabel}>Group</div>
@@ -504,7 +523,7 @@ export default function GPSDevices() {
             })()}
 
             {loading ? (
-              <SkeletonRows n={5} cols={['14%','22%','14%','14%','10%','10%','16%']}/>
+              <SkeletonRows n={5} cols={['13%','18%','12%','13%','12%','10%','10%','12%']}/>
             ) : filtered.map(d => (
               <tr key={d.device_id} style={{ borderBottom:'1px solid #F1F5F9' }}>
                 <td style={{ padding:'14px 16px' }}>
@@ -516,7 +535,7 @@ export default function GPSDevices() {
                   </div>
                 </td>
                 <td style={{ padding:'14px 16px', fontFamily:'monospace', fontSize:12, color:'#64748B' }}>{d.imei}</td>
-                <td style={{ padding:'14px 16px', color:'#64748B', fontSize:13 }}>{d.sim_number ? d.sim_number.replace(/-/g,'') : '—'}</td>
+                <td style={{ padding:'14px 16px', color:'#64748B', fontSize:13, fontFamily:'monospace' }}>{plateFor(d.imei) || '—'}</td>
                 <td style={{ padding:'14px 16px', color:'#64748B', fontSize:13 }}>{driverFor(d.imei) || 'Unassigned'}</td>
                 <td style={{ padding:'14px 16px' }}>
                   <div style={{ display:'flex', alignItems:'center', gap:5, color:'#64748B', fontSize:13 }}>

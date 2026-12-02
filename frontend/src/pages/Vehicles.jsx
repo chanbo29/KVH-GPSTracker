@@ -548,20 +548,18 @@ export default function Vehicles({ onNavigate }) {
                     </FSelect>
                   )}
                 </Field>
-                {modal==='edit' && (
-                  <div style={{ gridColumn:'1/-1' }}>
-                    <Field label="Assign Driver">
-                      <DriverPicker drivers={drivers} value={form.driver} onChange={v=>fld('driver',v)}/>
-                    </Field>
-                  </div>
-                )}
+                <div style={{ gridColumn:'1/-1' }}>
+                  <Field label="Assign Driver">
+                    <DriverPicker drivers={drivers} value={form.driver} onChange={v=>fld('driver',v)}/>
+                  </Field>
+                </div>
               </div>
 
               {modal==='add' && (
                 <div style={{ background:'#F8FAFC', borderRadius:11, padding:'14px', border:BORDER, display:'flex', gap:10, alignItems:'flex-start' }}>
                   <User size={15} color="#94A3B8" style={{ marginTop:1, flexShrink:0 }}/>
                   <div style={{ color:'#64748B', fontSize:12.5 }}>
-                    Just the essentials for now — driver assignment and GPS device linking are available once you edit this vehicle.
+                    GPS device linking is available once you edit this vehicle.
                   </div>
                 </div>
               )}
