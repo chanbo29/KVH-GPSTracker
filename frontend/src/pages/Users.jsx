@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, Search, Edit, Trash2, Check, Eye, EyeOff,
+import { Plus, Search, Edit, Trash2, Check, Eye, EyeOff, X,
          Shield, User, Users, Lock, Mail, Settings, Car } from 'lucide-react'
 import { C }       from '../constants/colors.js'
 import { useApi }  from '../hooks/useApi.js'
@@ -13,6 +13,7 @@ import Table       from '../components/ui/Table.jsx'
 import Badge       from '../components/ui/Badge.jsx'
 import PageHeader  from '../components/ui/PageHeader.jsx'
 import { useConfirm, useToast } from '../components/ui/UIProvider.jsx'
+import { loadCustomGroups } from '../lib/customGroups.js'
 import {
   LoadingStyles,
   Spinner,
@@ -213,7 +214,7 @@ export default function UsersPage() {
   const toast   = useToast()
   const { data:users, setData:setUsers, loading } = useApi(api.clients.list)
   const { data:vehicles } = useApi(api.vehicles.list)
-  const vehicleGroups = [...new Set((vehicles||[]).map(v => v.group).filter(Boolean))]
+  const vehicleGroups = [...new Set([...loadCustomGroups(), ...(vehicles||[]).map(v => v.group).filter(Boolean)])]
 
   const [tab,        setTab]        = useState('users')
   const [roles,      setRoles]      = useState(loadRoles)
@@ -225,6 +226,7 @@ export default function UsersPage() {
   const [viewU,      setViewU]      = useState(null)
   const [saving,     setSaving]     = useState(false)
   const [editRoleId, setEditRoleId] = useState(null)
+  const [vehicleGroupCustom, setVehicleGroupCustom] = useState(false)
 
   const setUF = k => v => setUserForm(f => ({ ...f, [k]: v }))
   const setRF = k => v => setRoleForm(f => ({ ...f, [k]: v }))
@@ -301,8 +303,8 @@ export default function UsersPage() {
     catch (err) { toast('Error: ' + err.message, 'error') }
   }
 
-  const openAddUser  = ()   => { setUserForm(INIT_USER); setShowPass(false); setModal('add-user') }
-  const openEditUser = row  => { setUserForm({ ...row, password:'', role_id:'', is_admin: row.role==='admin', permissions: Array.isArray(row.permissions) ? row.permissions : [], vehicle_group: row.vehicle_group || '' }); setShowPass(false); setModal('edit-user') }
+  const openAddUser  = ()   => { setUserForm(INIT_USER); setShowPass(false); setVehicleGroupCustom(false); setModal('add-user') }
+  const openEditUser = row  => { setUserForm({ ...row, password:'', role_id:'', is_admin: row.role==='admin', permissions: Array.isArray(row.permissions) ? row.permissions : [], vehicle_group: row.vehicle_group || '' }); setShowPass(false); setVehicleGroupCustom(false); setModal('edit-user') }
   const openAddRole  = ()   => { setRoleForm(INIT_ROLE); setEditRoleId(null); setModal('add-role') }
   const openEditRole = role => { setRoleForm({ name: role.name, permissions: role.permissions }); setEditRoleId(role.id); setModal('add-role') }
 
@@ -611,12 +613,31 @@ export default function UsersPage() {
                 <div style={{ color:C.faint, fontSize:11.5, padding:'8px 2px' }}>Admins always see every vehicle group.</div>
               ) : (
                 <>
-                  <Select
-                    value={userForm.vehicle_group || ''}
-                    onChange={v => setUF('vehicle_group')(v)}
-                    options={[{ value:'', label:'All groups (no restriction)' }, ...vehicleGroups.map(g => ({ value:g, label:g }))]}
-                    style={{ width:'100%' }}
-                  />
+                  {vehicleGroupCustom ? (
+                    <div style={{ display:'flex', gap:8 }}>
+                      <input
+                        autoFocus
+                        value={userForm.vehicle_group || ''}
+                        onChange={e => setUF('vehicle_group')(e.target.value)}
+                        placeholder="New group name"
+                        style={{ flex:1, padding:'9px 12px', border:'1px solid '+C.border, borderRadius:8, fontSize:13, color:C.navy, outline:'none' }}
+                      />
+                      <Btn onClick={() => { setVehicleGroupCustom(false); setUF('vehicle_group')('') }} title="Choose an existing group instead">
+                        <X size={13} />
+                      </Btn>
+                    </div>
+                  ) : (
+                    <Select
+                      value={userForm.vehicle_group || ''}
+                      onChange={v => { if (v === '__custom__') { setVehicleGroupCustom(true); setUF('vehicle_group')('') } else setUF('vehicle_group')(v) }}
+                      options={[
+                        { value:'', label:'All groups (no restriction)' },
+                        ...vehicleGroups.map(g => ({ value:g, label:g })),
+                        { value:'__custom__', label:'+ Create new group…' },
+                      ]}
+                      style={{ width:'100%' }}
+                    />
+                  )}
                   <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
                     When a group is picked, this user only sees vehicles, devices, drivers, alerts, and history for that group.
                   </div>
