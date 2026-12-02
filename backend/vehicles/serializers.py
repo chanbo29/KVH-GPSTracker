@@ -15,11 +15,10 @@ OFFLINE_TIMEOUT_MINUTES = 10
 # GPS fix in this long almost certainly isn't actually still moving at its
 # last reported speed -- a moving GT06 tracker reports every few seconds,
 # so a silence this long means it stopped (or lost signal) right after that
-# last fix, not that it's still cruising at 21kph three minutes later.
-# Without this, a "moving" vehicle keeps showing its last known speed
-# unchanged until either a 0kph fix arrives or the full
-# OFFLINE_TIMEOUT_MINUTES passes.
-MOVING_STALE_SECONDS = 120
+# last fix, not that it's still cruising at 21kph a while later. Kept short
+# (not the full OFFLINE_TIMEOUT_MINUTES) so Live Tracking's 5s auto-sync
+# reflects an actual stop within a couple of polls, near real time.
+MOVING_STALE_SECONDS = 10
 
 
 class GPSLogSerializer(serializers.ModelSerializer):
