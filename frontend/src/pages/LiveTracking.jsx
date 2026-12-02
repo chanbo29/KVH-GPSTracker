@@ -661,10 +661,15 @@ export default function LiveTracking() {
       }
 
       // Route trail: automatic for every moving vehicle, no selection
-      // needed. Start a fresh empty line the moment a vehicle begins
-      // moving; feed it live points (skipping near-identical fixes so it
-      // doesn't fill up with overlapping points); remove it the instant
-      // the vehicle stops, so the next move starts a clean new trail.
+      // needed. Start a fresh line the first time a vehicle is seen moving
+      // this session; feed it live points while moving (skipping
+      // near-identical fixes so it doesn't fill up with overlapping
+      // points). It deliberately stays on the map once the vehicle stops
+      // -- showing where it drove, not just where it's driving right now
+      // -- and only disappears on a page refresh/reload, which naturally
+      // clears all of this in-memory state. If it starts moving again
+      // later in the same session, new points keep extending this same
+      // line rather than starting a disconnected new one.
       if (isMoving) {
         if (!trailLines.current[v.imei]) {
           const color = st(dispStatus(v)).color
@@ -694,11 +699,6 @@ export default function LiveTracking() {
           pts.push({ lat, lng })
           trailLines.current[v.imei].setPath(pts)
         }
-      } else if (trailLines.current[v.imei]) {
-        trailLines.current[v.imei].setMap(null)
-        delete trailLines.current[v.imei]
-        delete trailPoints.current[v.imei]
-        seededTrails.current.delete(v.imei) // re-seed fresh next time it starts moving again
       }
 
       const icon = mkIcon(dispStatus(v), v.course||0, v.type)
