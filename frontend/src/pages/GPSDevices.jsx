@@ -62,6 +62,49 @@ function DriverCombo({ value, onChange, drivers, onKeyDown }) {
   )
 }
 
+function PlateCombo({ value, onChange, vehicles, onKeyDown }) {
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef(null)
+
+  useEffect(() => {
+    const onClickOutside = e => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', onClickOutside)
+    return () => document.removeEventListener('mousedown', onClickOutside)
+  }, [])
+
+  const q = value.trim().toLowerCase()
+  const matches = (vehicles || [])
+    .filter(v => v.plate && (!q || v.plate.toLowerCase().includes(q)))
+
+  return (
+    <div ref={wrapRef} style={{ position:'relative' }}>
+      <input
+        value={value}
+        onChange={e => { onChange(e.target.value.toUpperCase()); setOpen(true) }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={onKeyDown}
+        placeholder="e.g. 2AB-1234 — type new or pick existing"
+        style={{ width:'100%', padding:'8px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', boxSizing:'border-box' }}
+      />
+      {open && matches.length > 0 && (
+        <div style={{ position:'absolute', top:'calc(100% + 4px)', left:0, right:0, background:'white', border:'1.5px solid #E2E8F0', borderRadius:8, boxShadow:'0 8px 24px rgba(0,0,0,.12)', zIndex:40, maxHeight:260, overflowY:'auto' }}>
+          {matches.map(v => (
+            <button key={v.vehicle_id} type="button"
+              onClick={() => { onChange(v.plate); setOpen(false) }}
+              style={{ width:'100%', textAlign:'left', padding:'8px 10px', border:'none', borderBottom:'1px solid #F8FAFC', background:'white', cursor:'pointer', fontSize:12.5, color:'#0F172A', display:'flex', alignItems:'center', justifyContent:'space-between', gap:8 }}
+              onMouseEnter={e => { e.currentTarget.style.background = '#F8FAFC' }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'white' }}
+            >
+              <span style={{ fontFamily:'monospace', fontWeight:700 }}>{v.plate}</span>
+              <span style={{ color:'#94A3B8', fontSize:10.5 }}>{v.imei ? 'has a device' : 'no device yet'}{v.group && v.group !== 'Ungrouped' ? ` · ${v.group}` : ''}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function GPSDevices() {
   const { data:devices, setData:setDevices, loading } = useApi(api.devices.list)
   const { data:vehicles, setData:setVehicles } = useApi(api.vehicles.list)
@@ -115,13 +158,24 @@ export default function GPSDevices() {
     if (!quickValid || quickSaving) return
     setQuickSaving(true)
     setQuickError('')
-    const makeVehicle = quick.plate.trim().length > 0
+    const plateTyped   = quick.plate.trim()
+    const existingVehicle = plateTyped
+      ? vehicles.find(v => v.plate?.trim().toUpperCase() === plateTyped.toUpperCase())
+      : null
+    const makeVehicle = plateTyped.length > 0
     try {
-      // When a plate was typed, create the vehicle first — Driver Name,
-      // Vehicle Type, Number Plate and Group all come together in one shot,
-      // and this device's IMEI links straight to it. Leaving the plate
-      // blank keeps the old behaviour of registering a bare device.
-      if (makeVehicle) {
+      if (existingVehicle) {
+        // The typed/picked plate already exists on the Vehicles page — link
+        // this device's IMEI to that vehicle instead of creating a second,
+        // duplicate-plate vehicle row.
+        const updated = await api.vehicles.update(existingVehicle.imei || existingVehicle.vehicle_id, { imei: quick.imei })
+        setVehicles(p => p.map(v => v.vehicle_id === existingVehicle.vehicle_id ? updated : v))
+      } else if (makeVehicle) {
+        // When a brand-new plate was typed, create the vehicle first —
+        // Driver Name, Vehicle Type, Number Plate and Group all come
+        // together in one shot, and this device's IMEI links straight to
+        // it. Leaving the plate blank keeps the old behaviour of
+        // registering a bare device.
         const v = await api.vehicles.create({
           name:    quick.type,
           type:    quick.type,
@@ -157,7 +211,7 @@ export default function GPSDevices() {
       setQuick(QUICK_BLANK)
       setQuickCustomType(false)
       setQuickCustomGroup(false)
-      toast(makeVehicle ? 'Device and vehicle added' : 'Device added', 'success')
+      toast(existingVehicle ? 'Device linked to existing vehicle' : makeVehicle ? 'Device and vehicle added' : 'Device added', 'success')
     } catch (e) {
       let msg = e.message || 'Failed to add device.'
       try { msg = Object.values(JSON.parse(e.message)).flat().join(' ') } catch {}
@@ -405,13 +459,7 @@ export default function GPSDevices() {
                       </div>
                       <div>
                         <div style={fieldLabel}>Number plate</div>
-                        <input
-                          value={quick.plate}
-                          onChange={e => setQuick(q => ({ ...q, plate: e.target.value.toUpperCase() }))}
-                          onKeyDown={quickKeyDown}
-                          placeholder="e.g. 2AB-1234"
-                          style={fieldInput}
-                        />
+                        <PlateCombo value={quick.plate} onChange={v => setQuick(q => ({ ...q, plate: v }))} vehicles={vehicles} onKeyDown={quickKeyDown} />
                       </div>
                       <div>
                         <div style={fieldLabel}>Group</div>
