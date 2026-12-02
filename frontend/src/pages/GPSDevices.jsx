@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Plus, Trash2, Cpu, X, Save, Wifi, Edit, Eye, Loader2, Copy, Check } from 'lucide-react'
 import { useApi } from '../hooks/useApi.js'
 import { api }    from '../api/client.js'
@@ -11,6 +11,55 @@ const TYPES = ['Car','Motor']
 const BLANK = { imei:'', model:'GPS', sim_number:'', vehicle:'', protocol:'GT06', gps_status:'offline' }
 const QUICK_BLANK = { imei:'', sim_number:'', protocol:'GT06', driver:'', type:'Car', plate:'', group:'Ungrouped' }
 const SMS_DEFAULT = { apn:'metfone', ip:'208.122.29.50', port:'443', interval:'10' }
+
+/* ── Driver name field for the quick-add row -- lets staff either pick an
+   existing driver from a searchable dropdown or just type a brand-new
+   name (which the quick-add flow will register as a new driver). ──── */
+function DriverCombo({ value, onChange, drivers, onKeyDown }) {
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef(null)
+
+  useEffect(() => {
+    const onClickOutside = e => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', onClickOutside)
+    return () => document.removeEventListener('mousedown', onClickOutside)
+  }, [])
+
+  const q = value.trim().toLowerCase()
+  const matches = (drivers || [])
+    .filter(d => !q || d.name?.toLowerCase().includes(q))
+    .slice(0, 6)
+
+  return (
+    <div ref={wrapRef} style={{ position:'relative' }}>
+      <input
+        value={value}
+        onChange={e => { onChange(e.target.value); setOpen(true) }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={onKeyDown}
+        placeholder="Driver name — type or search"
+        style={{ width:'100%', padding:'8px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', boxSizing:'border-box' }}
+      />
+      {open && matches.length > 0 && (
+        <div style={{ position:'absolute', top:'calc(100% + 4px)', left:0, right:0, background:'white', border:'1.5px solid #E2E8F0', borderRadius:8, boxShadow:'0 8px 24px rgba(0,0,0,.12)', zIndex:40, maxHeight:180, overflowY:'auto' }}>
+          {matches.map(d => (
+            <button key={d.driver_id} type="button"
+              onClick={() => { onChange(d.name); setOpen(false) }}
+              style={{ width:'100%', textAlign:'left', padding:'8px 10px', border:'none', borderBottom:'1px solid #F8FAFC', background:'white', cursor:'pointer', fontSize:12.5, color:'#0F172A', display:'flex', alignItems:'center', justifyContent:'space-between', gap:8 }}
+              onMouseEnter={e => { e.currentTarget.style.background = '#F8FAFC' }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'white' }}
+            >
+              <span>{d.name}</span>
+              {d.vehicle && d.vehicle !== 'Unassigned' && (
+                <span style={{ color:'#94A3B8', fontSize:10.5, fontFamily:'monospace' }}>{d.vehicle}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function GPSDevices() {
   const { data:devices, setData:setDevices, loading } = useApi(api.devices.list)
@@ -266,12 +315,11 @@ export default function GPSDevices() {
                   />
                 </td>
                 <td style={{ padding:'10px 16px' }}>
-                  <input
+                  <DriverCombo
                     value={quick.driver}
-                    onChange={e => setQuick(q => ({ ...q, driver: e.target.value }))}
+                    onChange={v => setQuick(q => ({ ...q, driver: v }))}
+                    drivers={drivers}
                     onKeyDown={quickKeyDown}
-                    placeholder="Driver name"
-                    style={{ width:'100%', padding:'8px 10px', border:'1.5px solid #E2E8F0', borderRadius:8, fontSize:12.5, outline:'none', boxSizing:'border-box' }}
                   />
                 </td>
                 <td style={{ padding:'10px 16px' }}>
