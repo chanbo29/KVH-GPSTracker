@@ -414,7 +414,7 @@ export default function LiveTracking() {
       return
     }
     reverseGeocode(selected.lat, selected.lng, addr => setSelAddress(addr))
-  }, [selected?.imei, selected?.lat && (+selected.lat).toFixed(4), selected?.lng && (+selected.lng).toFixed(4)])
+  }, [selected?.imei, selected?.vehicle_id, selected?.lat && (+selected.lat).toFixed(4), selected?.lng && (+selected.lng).toFixed(4)])
   const [search,   setSearch]   = useState('')
   const [filter,   setFilter]   = useState('all')
   const [loading,  setLoading]  = useState(true)
@@ -796,7 +796,7 @@ export default function LiveTracking() {
   },[sat,mapReady])
   useEffect(()=>{
     if(!selected) return
-    const f=vehicles.find(v=>v.imei===selected.imei)
+    const f=vehicles.find(v=>v.vehicle_id===selected.vehicle_id)
     if(f) setSelected(f)
   },[vehicles])
   useEffect(()=>{
@@ -858,7 +858,7 @@ export default function LiveTracking() {
   const renderRow = v => {
     const ds   = dispStatus(v)
     const s    = st(ds)
-    const isSel= selected?.imei === v.imei
+    const isSel= selected?.vehicle_id != null && selected.vehicle_id === v.vehicle_id
     return (
       <div key={v.imei}
         className={isSel?'':'kvh-vrow'}
