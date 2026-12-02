@@ -949,44 +949,8 @@ export default function LiveTracking() {
       <div style={{ width:open?300:0, flexShrink:0, transition:'width .28s cubic-bezier(.4,0,.2,1)', overflow:'hidden', zIndex:20, boxShadow:open?'2px 0 20px rgba(0,0,0,.07)':'' }}>
         <div style={{ width:300, height:'100%', background:'white', display:'flex', flexDirection:'column', overflow:'hidden', borderRight:'1px solid '+T.border }}>
 
-          {/* ── KVH Logo strip ───────────────────────────── */}
-          <div style={{ padding:'16px 18px 10px', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, borderBottom:'1px solid '+T.border }}>
-            <img
-              src="/kvh-logo.png"
-              alt="KVH GPS Fleet"
-              style={{ height:38, objectFit:'contain' }}
-              onError={e => {
-                e.target.style.display = 'none'
-                e.target.nextSibling.style.display = 'flex'
-              }}
-            />
-            {/* Fallback if logo missing */}
-            <div style={{ display:'none', alignItems:'center', gap:10 }}>
-              <div style={{ width:34, height:34, borderRadius:10, background:T.blue, display:'flex', alignItems:'center', justifyContent:'center' }}>
-                <Navigation size={18} color="white"/>
-              </div>
-              <span style={{ color:T.navy, fontWeight:800, fontSize:15, letterSpacing:.3 }}>KVH GPS Fleet</span>
-            </div>
-          </div>
-
-          {/* ── Live Tracking header ──────────────────────── */}
+          {/* ── Status stat pills ────────────────────────── */}
           <div style={{ padding:'16px 18px 14px', borderBottom:'1px solid '+T.border, flexShrink:0 }}>
-
-            {/* Title + live dot — centered, no icon */}
-            <div style={{ textAlign:'center', marginBottom:14 }}>
-              <div style={{ fontWeight:800, fontSize:16, color:T.navy, marginBottom:4 }}>Live Tracking</div>
-              <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:6 }}>
-                {loading
-                  ? <div style={{ width:12, height:12, borderRadius:'50%', border:'2px solid #BFDBFE', borderTopColor:T.blue, animation:'kvhSpin .7s linear infinite' }}/>
-                  : <div style={{ width:7, height:7, borderRadius:'50%', background:T.green }}/>
-                }
-                <span style={{ color:T.faint, fontSize:11 }}>
-                  {loading?'Loading…':lastSync?lastSync.toLocaleTimeString('en',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Ready'}
-                </span>
-              </div>
-            </div>
-
-            {/* Status stat pills */}
             <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:6 }}>
               {[
                 ['MOVING',  moving,      T.green, T.greenL, '#BBF7D0', 'moving'      ],
