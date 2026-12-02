@@ -29,8 +29,12 @@ def cambodia_now():
     return timezone.now().astimezone(CAMBODIA_TZ).strftime('%Y-%m-%d %H:%M')
 
 # How long a vehicle must hold a low speed before the map marks it
-# 'stopped' instead of 'moving' -- see receive_gps().
-STOP_GRACE_SECONDS = 10
+# 'stopped' instead of 'moving' -- see receive_gps(). Set a bit under the
+# device's own report interval (10s, see GPS Devices' SMS config) so a
+# single noisy fix never flips it on its own -- it always takes at least a
+# second consecutive low-speed reading -- while still reacting within one
+# extra cycle of a genuine stop, not several.
+STOP_GRACE_SECONDS = 8
 
 
 # ── Vehicle ───────────────────────────────────────────────────
@@ -191,28 +195,23 @@ class VehicleViewSet(viewsets.ModelViewSet):
             satellites = d['satellites'],
             timestamp  = log_timestamp,
         )
-        # A vehicle holding a merely SLOW speed (1-5 km/h -- traffic,
-        # creeping forward, a sharp turn) only flips to 'stopped' after
-        # sustaining that for STOP_GRACE_SECONDS, to avoid flickering the
-        # map between moving/stopped. But an exact 0 km/h reading is
-        # unambiguous -- the device isn't moving at all -- so that one
-        # flips to 'stopped' immediately, no grace period needed. While
+        # A vehicle holding a LOW speed (0-5 km/h -- traffic, creeping
+        # forward, a sharp turn, or genuinely stopped) only flips to
+        # 'stopped' after sustaining that for STOP_GRACE_SECONDS, to avoid
+        # flickering the map between moving/stopped on a single noisy fix.
+        # This deliberately treats an exact 0 km/h reading the same as a
+        # merely slow one -- a single 0 can just as easily be GPS drift or
+        # a momentary dead stop at a light as a real parking, and a device
+        # reporting every ~10s means the very next fix (10s later) either
+        # confirms it (flips to stopped, backdated to when the slow-down
+        # actually started) or clears it (stays moving) either way. While
         # within the grace window the vehicle is still reported as
-        # 'moving'; once the window is cleared (or speed hits exactly 0),
-        # status_since is backdated to when the slow-down actually started,
-        # so "stopped for ..." on the frontend is accurate rather than
-        # starting from right now.
+        # 'moving'.
         now = timezone.now()
-        is_zero = d['speed'] == 0
         is_slow = d['speed'] <= 5
         update_fields = {'battery': d['battery'], 'signal': d['signal']}
 
-        if is_zero:
-            if vehicle.status == 'moving':
-                update_fields['status'] = 'stopped'
-                update_fields['status_since'] = vehicle.slow_since or now
-            update_fields['slow_since'] = None
-        elif is_slow:
+        if is_slow:
             if vehicle.status == 'moving':
                 slow_since = vehicle.slow_since or now
                 elapsed = (now - slow_since).total_seconds()

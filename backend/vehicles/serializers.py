@@ -107,15 +107,15 @@ class VehicleSerializer(serializers.ModelSerializer):
         elapsed = timezone.now() - log.timestamp
         if elapsed <= datetime.timedelta(minutes=OFFLINE_TIMEOUT_MINUTES):
             if obj.status == 'moving':
-                # An exact 0 km/h reading is unambiguous, and so is a long
-                # enough silence from a vehicle that's supposedly still
-                # moving (see MOVING_STALE_SECONDS above) -- either one
-                # reclassifies it as 'stopped' immediately, even if the
-                # stored status column hasn't been flipped yet (receive_gps
-                # only re-evaluates status on the NEXT ping after this one).
-                # The last GPS fix's own timestamp is the best estimate of
-                # when it actually stopped/went quiet.
-                if log.speed == 0 or elapsed >= datetime.timedelta(seconds=MOVING_STALE_SECONDS):
+                # Trust receive_gps()'s own debounced moving/stopped call
+                # here -- it already requires a low-speed reading to hold
+                # for STOP_GRACE_SECONDS before flipping the stored status,
+                # specifically so a single noisy/zero fix doesn't flicker
+                # the display. Re-overriding that from a single log's speed
+                # here would undo that debounce. The only thing this layer
+                # still needs to catch is genuine silence -- no new fix at
+                # all for a while despite still being flagged moving.
+                if elapsed >= datetime.timedelta(seconds=MOVING_STALE_SECONDS):
                     return 'stopped', log.timestamp.isoformat()
                 return 'moving', (obj.status_since.isoformat() if obj.status_since else None)
             return obj.status, (obj.status_since.isoformat() if obj.status_since else None)
