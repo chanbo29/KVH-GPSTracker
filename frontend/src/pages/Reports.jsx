@@ -6,8 +6,11 @@ import { C, LIVE_MAP_STYLE } from '../constants/colors.js'
 import { loadGoogleMaps } from '../lib/googleMapsLoader.js'
 import Btn         from '../components/ui/Btn.jsx'
 import { Spinner }  from '../components/Loading.jsx'
+import { loadCustomGroups } from '../lib/customGroups.js'
+import { restrictedGroups } from '../lib/currentUser.js'
 import {
-  Download, Car, ChevronLeft, ChevronRight, RefreshCw,
+  Download, Car, ChevronLeft, ChevronRight, ChevronDown, RefreshCw,
+  Search, X, Layers,
 } from 'lucide-react'
 
 const BORDER = '1px solid #E2E8F0'
@@ -142,6 +145,16 @@ export default function Reports() {
     return { imei: v.imei, name: v.name, plate: v.plate, trips: trips.length, distanceKm, distance: distanceKm + ' km' }
   }), [vehicles, tripsByVehicle])
 
+  /* ── Search + fleet groups (same grouping Live Tracking uses) ──── */
+  const [search, setSearch] = useState('')
+  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
+  const toggleGroupCollapsed = name => setCollapsedGroups(prev => {
+    const next = new Set(prev)
+    next.has(name) ? next.delete(name) : next.add(name)
+    return next
+  })
+  const [customGroups] = useState(() => loadCustomGroups())
+
   /* ── Vehicle selection ──────────────────────────────────────────── */
   const [selectedMapVehicles, setSelectedMapVehicles] = useState([])
   const didInitSelection = useRef(false)
@@ -154,6 +167,30 @@ export default function Reports() {
   const toggleMapVehicle   = imei => setSelectedMapVehicles(p => p.includes(imei) ? p.filter(x => x !== imei) : [...p, imei])
   const selectAllVehicles  = () => setSelectedMapVehicles(vehicles.map(v => v.imei))
   const clearVehicles      = () => setSelectedMapVehicles([])
+  const groupSelectState = members => {
+    const n = members.filter(v => selectedMapVehicles.includes(v.imei)).length
+    return { allSelected: n === members.length && members.length > 0, someSelected: n > 0 && n < members.length }
+  }
+  const toggleGroupVehicles = members => {
+    const { allSelected } = groupSelectState(members)
+    const ids = members.map(v => v.imei)
+    setSelectedMapVehicles(prev => allSelected ? prev.filter(id => !ids.includes(id)) : [...new Set([...prev, ...ids])])
+  }
+
+  // Search-filtered vehicle list, then grouped into the fleet's own
+  // groups/folders (first-seen order, "Ungrouped" always last) -- the
+  // same arrangement Live Tracking's sidebar uses.
+  const list = vehicles.filter(v => !search ||
+    v.name?.toLowerCase().includes(search.toLowerCase()) ||
+    v.plate?.toLowerCase().includes(search.toLowerCase()))
+  const groupNames = (() => {
+    const myGroups = restrictedGroups()
+    const seen = []
+    list.forEach(v => { const g = v.group || 'Ungrouped'; if (!seen.includes(g)) seen.push(g) })
+    customGroups.forEach(g => { if (!seen.includes(g) && (!myGroups.length || myGroups.includes(g))) seen.push(g) })
+    seen.sort((a,b) => a==='Ungrouped' ? 1 : b==='Ungrouped' ? -1 : a.localeCompare(b))
+    return seen
+  })()
 
   /* ── Map — same full-bleed sidebar + map layout and style as Live Tracking ── */
   const [mapsReady, setMapsReady] = useState(false)
@@ -256,31 +293,70 @@ export default function Reports() {
             </div>
           </div>
 
-          <div style={{ padding:'10px 18px', borderBottom:BORDER, display:'flex', justifyContent:'space-between', alignItems:'center', flexShrink:0 }}>
-            <span style={{ color:C.navy, fontWeight:700, fontSize:12.5 }}>Vehicles</span>
-            <div style={{ display:'flex', gap:10 }}>
-              <span onClick={selectAllVehicles} style={{ color:C.accent, fontSize:11, fontWeight:600, cursor:'pointer' }}>All</span>
-              <span onClick={clearVehicles} style={{ color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>None</span>
+          <div style={{ padding:'12px 18px 10px', flexShrink:0 }}>
+            <div style={{ display:'flex', alignItems:'center', gap:8, background:C.bg, borderRadius:10, padding:'8px 11px', border:'1.5px solid '+C.border, marginBottom:10 }}>
+              <Search size={13} color={C.faint}/>
+              <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search vehicle, plate…"
+                style={{ flex:1, border:'none', outline:'none', fontSize:12.5, color:C.navy, background:'transparent' }}/>
+              {search && <button onClick={()=>setSearch('')} style={{ background:'none', border:'none', cursor:'pointer', color:C.faint, display:'flex' }}><X size={11}/></button>}
+            </div>
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+              <span style={{ color:C.navy, fontWeight:700, fontSize:12.5 }}>Vehicles</span>
+              <div style={{ display:'flex', gap:10 }}>
+                <span onClick={selectAllVehicles} style={{ color:C.accent, fontSize:11, fontWeight:600, cursor:'pointer' }}>All</span>
+                <span onClick={clearVehicles} style={{ color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>None</span>
+              </div>
             </div>
           </div>
 
-          <div style={{ flex:1, overflowY:'auto' }}>
-            {vehicles.length === 0 ? (
-              <div style={{ textAlign:'center', padding:30, color:'#94A3B8', fontSize:12 }}>No vehicles registered</div>
-            ) : vehicles.map((v, idx) => {
-              const checked = selectedMapVehicles.includes(v.imei)
-              const row = vehicleReport.find(r => r.imei === v.imei)
+          <div style={{ flex:1, overflowY:'auto', padding:'0 10px 10px' }}>
+            {list.length === 0 ? (
+              <div style={{ textAlign:'center', padding:30, color:'#94A3B8', fontSize:12 }}>
+                {search ? `No results for "${search}"` : 'No vehicles registered'}
+              </div>
+            ) : groupNames.map(gname => {
+              const groupList = list.filter(v => (v.group || 'Ungrouped') === gname)
+              if (groupList.length === 0 && !customGroups.includes(gname)) return null
+              const collapsed = collapsedGroups.has(gname)
+              const { allSelected, someSelected } = groupSelectState(groupList)
               return (
-                <label key={v.imei} style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 18px', borderBottom:BORDER, cursor:'pointer' }}>
-                  <input type="checkbox" checked={checked} onChange={() => toggleMapVehicle(v.imei)} style={{ cursor:'pointer' }} />
-                  <span style={{ width:10, height:10, borderRadius:'50%', background:vehicleColor(idx), flexShrink:0 }} />
-                  <div style={{ flex:1, minWidth:0 }}>
-                    <div style={{ color:C.navy, fontSize:12.5, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                      <Car size={11} color={C.muted} style={{ marginRight:5, verticalAlign:-1 }} />{v.name}
+                <div key={gname} style={{ marginBottom:4 }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:6, padding:'8px 6px' }}>
+                    <input type="checkbox" checked={allSelected} ref={el => { if (el) el.indeterminate = someSelected }}
+                      onClick={e=>e.stopPropagation()} onChange={()=>toggleGroupVehicles(groupList)}
+                      disabled={groupList.length===0}
+                      title="Select/deselect every vehicle in this group"
+                      style={{ width:14, height:14, cursor: groupList.length ? 'pointer' : 'default', accentColor:C.accent, flexShrink:0 }}/>
+                    <div onClick={()=>toggleGroupCollapsed(gname)} style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer', userSelect:'none', flex:1, minWidth:0 }}>
+                      {collapsed ? <ChevronRight size={13} color={C.muted}/> : <ChevronDown size={13} color={C.muted}/>}
+                      <Layers size={12} color={C.muted}/>
+                      <span style={{ fontSize:11.5, fontWeight:800, color:C.navy, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{gname}</span>
+                      <span style={{ fontSize:11, color:C.faint, flexShrink:0 }}>({groupList.length})</span>
                     </div>
-                    <div style={{ color:C.muted, fontSize:11 }}>{row?.distance || '0 km'} · {row?.trips || 0} trips</div>
                   </div>
-                </label>
+                  {!collapsed && groupList.length === 0 && (
+                    <div style={{ fontSize:11, color:C.faint, padding:'4px 10px 8px' }}>No vehicles yet</div>
+                  )}
+                  {!collapsed && groupList.map(v => {
+                    const idx = vehicles.findIndex(x => x.imei === v.imei)
+                    const checked = selectedMapVehicles.includes(v.imei)
+                    const row = vehicleReport.find(r => r.imei === v.imei)
+                    return (
+                      <label key={v.imei} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 10px', marginBottom:2, borderRadius:8, cursor:'pointer' }}
+                        onMouseEnter={e => e.currentTarget.style.background = C.bg}
+                        onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                        <input type="checkbox" checked={checked} onChange={() => toggleMapVehicle(v.imei)} style={{ cursor:'pointer' }} />
+                        <span style={{ width:10, height:10, borderRadius:'50%', background:vehicleColor(idx), flexShrink:0 }} />
+                        <div style={{ flex:1, minWidth:0 }}>
+                          <div style={{ color:C.navy, fontSize:12.5, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                            <Car size={11} color={C.muted} style={{ marginRight:5, verticalAlign:-1 }} />{v.name}
+                          </div>
+                          <div style={{ color:C.muted, fontSize:11 }}>{row?.distance || '0 km'} · {row?.trips || 0} trips</div>
+                        </div>
+                      </label>
+                    )
+                  })}
+                </div>
               )
             })}
           </div>
