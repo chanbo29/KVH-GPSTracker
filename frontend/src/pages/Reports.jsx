@@ -10,7 +10,7 @@ import { loadCustomGroups } from '../lib/customGroups.js'
 import { restrictedGroups } from '../lib/currentUser.js'
 import {
   Download, Car, ChevronLeft, ChevronRight, ChevronDown, RefreshCw,
-  Search, X, Layers,
+  Search, X, Layers, Calendar,
 } from 'lucide-react'
 
 const BORDER = '1px solid #E2E8F0'
@@ -95,6 +95,163 @@ function routeArrowIcon(color, heading = 0) {
     scaledSize: new window.google.maps.Size(size, size),
     anchor: new window.google.maps.Point(size / 2, size / 2),
   }
+}
+
+const MONTH_SHORT     = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+const WEEKDAY_LABELS  = ['Su','Mo','Tu','We','Th','Fr','Sa']
+const isoOf  = (y, m, d) => y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0')
+const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000) + 1
+
+// Trip.com-style range calendar: two months shown side by side, pick a
+// start then an end date, with the nights between them washed in a
+// continuous light band (not just two isolated dots) and a running
+// "N days" count plus quick presets at the bottom.
+function RangeDatePicker({ from, to, onChange }) {
+  const [open,    setOpen]    = useState(false)
+  const [viewY,   setViewY]   = useState(() => parseInt((from || fmtDate(new Date())).slice(0, 4), 10))
+  const [viewM,   setViewM]   = useState(() => parseInt((from || fmtDate(new Date())).slice(5, 7), 10) - 1)
+  const [pendingFrom, setPendingFrom] = useState(from)
+  const [pendingTo,   setPendingTo]   = useState(to)
+  const [hover,   setHover]   = useState(null)
+  const wrapRef = useRef(null)
+
+  useEffect(() => {
+    const onClickOutside = e => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', onClickOutside)
+    return () => document.removeEventListener('mousedown', onClickOutside)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    setPendingFrom(from); setPendingTo(to)
+    const base = from || fmtDate(new Date())
+    setViewY(parseInt(base.slice(0, 4), 10)); setViewM(parseInt(base.slice(5, 7), 10) - 1)
+  }, [open]) // eslint-disable-line
+
+  const shiftMonths = delta => {
+    let m = viewM + delta, y = viewY
+    while (m < 0)  { m += 12; y -= 1 }
+    while (m > 11) { m -= 12; y += 1 }
+    setViewM(m); setViewY(y)
+  }
+
+  const pick = iso => {
+    if (!pendingFrom || (pendingFrom && pendingTo)) { setPendingFrom(iso); setPendingTo(null); return }
+    if (iso < pendingFrom) { setPendingFrom(iso); setPendingTo(null); return }
+    setPendingTo(iso)
+  }
+
+  const apply = () => {
+    if (pendingFrom && pendingTo) { onChange(pendingFrom, pendingTo); setOpen(false) }
+  }
+  const preset = (days, label) => {
+    const today = new Date()
+    const start = new Date(today); start.setDate(start.getDate() - (days - 1))
+    const f = fmtDate(start), t = fmtDate(today)
+    setPendingFrom(f); setPendingTo(t)
+    onChange(f, t)
+    setOpen(false)
+  }
+
+  const todayIso = fmtDate(new Date())
+  const rangeEnd = pendingTo || hover
+
+  const renderMonth = (y, m) => {
+    const startWeekday = new Date(y, m, 1).getDay()
+    const daysInMonth  = new Date(y, m + 1, 0).getDate()
+    const cells = Array(startWeekday).fill(null).concat(Array.from({ length: daysInMonth }, (_, i) => i + 1))
+    return (
+      <div style={{ flex:1 }}>
+        <div style={{ textAlign:'center', fontSize:13.5, fontWeight:700, color:C.navy, marginBottom:12 }}>{MONTH_SHORT[m]} {y}</div>
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', marginBottom:4 }}>
+          {WEEKDAY_LABELS.map(w => <div key={w} style={{ textAlign:'center', fontSize:10.5, fontWeight:600, color:C.faint }}>{w}</div>)}
+        </div>
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)' }}>
+          {cells.map((d, i) => {
+            if (d == null) return <div key={i} style={{ height:34 }}/>
+            const iso      = isoOf(y, m, d)
+            const isFuture = iso > todayIso
+            const isStart  = iso === pendingFrom
+            const isEnd    = iso === pendingTo
+            const inRange  = pendingFrom && rangeEnd && iso > (pendingFrom < rangeEnd ? pendingFrom : rangeEnd) && iso < (pendingFrom < rangeEnd ? rangeEnd : pendingFrom)
+            const isToday  = iso === todayIso
+            return (
+              <div key={i} style={{ position:'relative', height:34 }}
+                onMouseEnter={() => !isFuture && setHover(iso)}>
+                {(inRange || ((isStart || isEnd) && pendingFrom && rangeEnd)) && (
+                  <div style={{ position:'absolute', top:5, bottom:5, left: isStart ? '50%' : 0, right: isEnd ? '50%' : 0, background:C.accentL }}/>
+                )}
+                <button disabled={isFuture} onClick={() => pick(iso)}
+                  style={{
+                    position:'relative', zIndex:1, width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center',
+                    border:'none', cursor: isFuture ? 'default' : 'pointer', background:'transparent',
+                  }}>
+                  <span style={{
+                    display:'flex', alignItems:'center', justifyContent:'center', width:28, height:28, borderRadius:'50%',
+                    background: (isStart || isEnd) ? C.accent : 'transparent',
+                    color: isFuture ? '#CBD5E1' : (isStart || isEnd) ? 'white' : C.navy,
+                    fontWeight: (isStart || isEnd || isToday) ? 700 : 400, fontSize:13,
+                    border: isToday && !isStart && !isEnd ? `1.5px solid ${C.accent}` : 'none',
+                  }}>{d}</span>
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
+  let nextM = viewM + 1, nextY = viewY
+  if (nextM > 11) { nextM = 0; nextY += 1 }
+
+  return (
+    <div ref={wrapRef} style={{ position:'relative' }}>
+      <button onClick={() => setOpen(o => !o)}
+        style={{ display:'flex', alignItems:'center', gap:8, width:'100%', padding:'8px 10px', border:BORDER, borderRadius:8, background:'white', cursor:'pointer', fontSize:12, color:C.navy, fontWeight:600 }}>
+        <Calendar size={13} color={C.muted}/>
+        <span style={{ flex:1, textAlign:'left' }}>{from || '—'} <span style={{ color:C.faint, fontWeight:400 }}>→</span> {to || '—'}</span>
+      </button>
+
+      {open && (
+        <div onMouseLeave={() => setHover(null)}
+          style={{ position:'absolute', top:'calc(100% + 8px)', left:0, background:'white', borderRadius:16, boxShadow:'0 16px 48px rgba(15,23,42,.18)', zIndex:50, padding:'18px 20px 16px', width:420 }}>
+
+          <div style={{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap' }}>
+            {[[7,'Last 7 days'],[30,'Last 30 days'],[90,'Last 90 days']].map(([d,l]) => (
+              <button key={l} onClick={() => preset(d, l)}
+                style={{ padding:'6px 10px', borderRadius:20, border:BORDER, background:C.bg, color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>
+                {l}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:4 }}>
+            <button onClick={() => shiftMonths(-1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
+              <ChevronLeft size={16}/>
+            </button>
+            <div style={{ fontSize:11.5, color:C.faint }}>{pendingFrom && !pendingTo ? 'Pick an end date' : pendingFrom && pendingTo ? daysBetween(pendingFrom, pendingTo) + ' days' : 'Pick a start date'}</div>
+            <button onClick={() => shiftMonths(1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
+              <ChevronRight size={16}/>
+            </button>
+          </div>
+
+          <div style={{ display:'flex', gap:18 }}>
+            {renderMonth(viewY, viewM)}
+            {renderMonth(nextY, nextM)}
+          </div>
+
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', gap:10, marginTop:14, paddingTop:14, borderTop:BORDER }}>
+            <button onClick={() => setOpen(false)} style={{ border:'none', background:'none', color:C.muted, fontSize:12.5, fontWeight:600, cursor:'pointer' }}>Cancel</button>
+            <button onClick={apply} disabled={!pendingFrom || !pendingTo}
+              style={{ border:'none', borderRadius:8, padding:'7px 16px', background: (pendingFrom && pendingTo) ? C.accent : '#CBD5E1', color:'white', fontSize:12.5, fontWeight:700, cursor: (pendingFrom && pendingTo) ? 'pointer' : 'default' }}>
+              Apply
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default function Reports() {
@@ -284,13 +441,7 @@ export default function Reports() {
                 <RefreshCw size={12} style={{ animation: loadingReport ? 'kvh-spin .8s linear infinite' : 'none' }}/>
               </button>
             </div>
-            <div style={{ display:'flex', gap:6, alignItems:'center' }}>
-              <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-                style={{ flex:1, minWidth:0, padding:'7px 8px', border:BORDER, borderRadius:7, fontSize:11.5, color:C.navy, outline:'none' }} />
-              <span style={{ color:C.muted, fontSize:11 }}>to</span>
-              <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
-                style={{ flex:1, minWidth:0, padding:'7px 8px', border:BORDER, borderRadius:7, fontSize:11.5, color:C.navy, outline:'none' }} />
-            </div>
+            <RangeDatePicker from={dateFrom} to={dateTo} onChange={(f,t) => { setDateFrom(f); setDateTo(t) }} />
           </div>
 
           <div style={{ padding:'12px 18px 10px', flexShrink:0 }}>
