@@ -11,7 +11,7 @@ import { loadCustomGroups } from '../lib/customGroups.js'
 import { restrictedGroups } from '../lib/currentUser.js'
 import {
   Download, Car, ChevronLeft, ChevronRight, ChevronDown, RefreshCw,
-  Search, X, Layers, Calendar,
+  Search, X, Layers, Calendar, Locate,
 } from 'lucide-react'
 
 const BORDER = '1px solid #E2E8F0'
@@ -340,6 +340,8 @@ export default function Reports() {
   const toggleMapVehicle   = imei => setSelectedMapVehicles(p => p.includes(imei) ? p.filter(x => x !== imei) : [...p, imei])
   const selectAllVehicles  = () => setSelectedMapVehicles(vehicles.map(v => v.imei))
   const clearVehicles      = () => setSelectedMapVehicles([])
+  const isolateVehicle     = imei => setSelectedMapVehicles([imei])
+  const [hoverRow, setHoverRow] = useState(null)
   const groupSelectState = members => {
     const n = members.filter(v => selectedMapVehicles.includes(v.imei)).length
     return { allSelected: n === members.length && members.length > 0, someSelected: n > 0 && n < members.length }
@@ -371,6 +373,7 @@ export default function Reports() {
   const gmap           = useRef(null)
   const polylinesRef   = useRef({})
   const markersRef     = useRef([])
+  const lastBoundsRef  = useRef(null)
 
   useEffect(() => {
     if (!mapRef.current || gmap.current) return
@@ -431,8 +434,15 @@ export default function Reports() {
         }))
       }
     })
+    lastBoundsRef.current = any ? bounds : null
     if (any) gmap.current.fitBounds(bounds)
   }, [tripsByVehicle, selectedMapVehicles, mapsReady, vehicles])
+
+  const recenter = () => { if (lastBoundsRef.current) gmap.current.fitBounds(lastBoundsRef.current) }
+
+  // Whether any of the currently selected vehicles actually have GPS
+  // history in this date range, so a silent blank map doesn't look broken.
+  const anyRouteData = selectedMapVehicles.some(imei => (tripsByVehicle[imei] || []).length > 0)
 
   return (
     <div style={{ position:'relative', width:'100%', height:'100%', fontFamily:"'Inter','Kantumruy Pro',system-ui,-apple-system,sans-serif", overflow:'hidden', display:'flex' }}>
@@ -508,18 +518,27 @@ export default function Reports() {
                     const idx = vehicles.findIndex(x => x.imei === v.imei)
                     const checked = selectedMapVehicles.includes(v.imei)
                     const row = vehicleReport.find(r => r.imei === v.imei)
+                    const hasData = (row?.trips || 0) > 0
                     return (
                       <label key={v.imei} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 10px', marginBottom:2, borderRadius:8, cursor:'pointer' }}
-                        onMouseEnter={e => e.currentTarget.style.background = C.bg}
-                        onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                        onMouseEnter={e => { e.currentTarget.style.background = C.bg; setHoverRow(v.imei) }}
+                        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; setHoverRow(null) }}>
                         <input type="checkbox" checked={checked} onChange={() => toggleMapVehicle(v.imei)} style={{ cursor:'pointer' }} />
-                        <span style={{ width:10, height:10, borderRadius:'50%', background:vehicleColor(idx), flexShrink:0 }} />
+                        <span style={{ width:10, height:10, borderRadius:'50%', background: hasData ? vehicleColor(idx) : '#E2E8F0', flexShrink:0 }} />
                         <div style={{ flex:1, minWidth:0 }}>
-                          <div style={{ color:C.navy, fontSize:12.5, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                            <Car size={11} color={C.muted} style={{ marginRight:5, verticalAlign:-1 }} />{v.name}
+                          <div style={{ color: hasData ? C.navy : C.faint, fontSize:12.5, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                            <Car size={11} color={hasData ? C.muted : C.faint} style={{ marginRight:5, verticalAlign:-1 }} />{v.name}
                           </div>
                           <div style={{ color:C.muted, fontSize:11 }}>{row?.distance || '0 km'} · {row?.trips || 0} trips</div>
                         </div>
+                        {hoverRow === v.imei && hasData && (
+                          <button type="button"
+                            onClick={e => { e.preventDefault(); e.stopPropagation(); isolateVehicle(v.imei) }}
+                            title="Show only this vehicle's route"
+                            style={{ flexShrink:0, border:'none', background:C.accentL, color:C.accent, fontSize:10.5, fontWeight:700, borderRadius:6, padding:'4px 8px', cursor:'pointer' }}>
+                            Only
+                          </button>
+                        )}
                       </label>
                     )
                   })}
@@ -548,14 +567,33 @@ export default function Reports() {
           {sidebarOpen ? <ChevronLeft size={14}/> : <ChevronRight size={14}/>}
         </button>
 
+        {mapsReady && anyRouteData && (
+          <button onClick={recenter} title="Re-center on the selected routes"
+            style={{ position:'absolute', top:14, right:14, zIndex:40, display:'flex', alignItems:'center', gap:6, padding:'8px 12px', borderRadius:9, background:'white', border:BORDER, cursor:'pointer', color:C.navy, fontSize:12, fontWeight:600, boxShadow:'0 2px 10px rgba(0,0,0,.1)' }}>
+            <Locate size={13} color={C.accent}/> Re-center
+          </button>
+        )}
+
         {!mapsReady && (
           <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, fontSize:13, background:'#F8FAFC' }}>
             Loading map…
           </div>
         )}
-        {mapsReady && selectedMapVehicles.length === 0 && (
+
+        {mapsReady && loadingReport && (
+          <div style={{ position:'absolute', top:14, left:'50%', transform:'translateX(-50%)', zIndex:40, display:'flex', alignItems:'center', gap:8, background:'white', border:BORDER, borderRadius:20, padding:'8px 16px', fontSize:12, color:C.navy, fontWeight:600, boxShadow:'0 2px 10px rgba(0,0,0,.1)' }}>
+            <Spinner size={13}/> Loading routes…
+          </div>
+        )}
+
+        {mapsReady && !loadingReport && selectedMapVehicles.length === 0 && (
           <div style={{ position:'absolute', top:14, left:46, background:'white', border:BORDER, borderRadius:8, padding:'8px 12px', fontSize:12, color:C.muted, boxShadow:'0 2px 8px rgba(0,0,0,.08)' }}>
-            Select a vehicle to see its route
+            Tick a vehicle on the left to see its route
+          </div>
+        )}
+        {mapsReady && !loadingReport && selectedMapVehicles.length > 0 && !anyRouteData && (
+          <div style={{ position:'absolute', top:14, left:46, right:14, background:'white', border:BORDER, borderRadius:8, padding:'10px 14px', fontSize:12.5, color:C.navy, boxShadow:'0 2px 8px rgba(0,0,0,.08)' }}>
+            No GPS history found for the selected vehicle(s) in this date range — try a wider range.
           </div>
         )}
       </div>
