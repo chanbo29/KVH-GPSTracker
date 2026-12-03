@@ -1,7 +1,9 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import * as XLSX   from 'xlsx'
 import { useApi }  from '../hooks/useApi.js'
 import { api }     from '../api/client.js'
-import { C }       from '../constants/colors.js'
+import { C, LIVE_MAP_STYLE } from '../constants/colors.js'
+import { loadGoogleMaps } from '../lib/googleMapsLoader.js'
 import Card        from '../components/ui/Card.jsx'
 import Btn         from '../components/ui/Btn.jsx'
 import { Spinner, LoadingBar } from '../components/Loading.jsx'
@@ -111,14 +113,20 @@ const fmtHours = seconds => {
 }
 const fmtTime = d => d.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', hour12:false })
 
-function downloadCSV(filename, rows, headers) {
-  const csv = [headers.join(','), ...rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(','))].join('\n')
-  const blob = new Blob([csv], { type:'text/csv' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url; a.download = filename; a.click()
-  URL.revokeObjectURL(url)
+function downloadXLSX(filename, rows, headers, sheetName = 'Report') {
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows])
+  const colWidths = headers.map((h, i) => ({
+    wch: Math.max(h.length, ...rows.map(r => String(r[i] ?? '').length)) + 2,
+  }))
+  ws['!cols'] = colWidths
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, sheetName)
+  XLSX.writeFile(wb, filename)
 }
+
+// Stable color per vehicle for the Route Map tab (cycles if more vehicles than colors)
+const MAP_PALETTE = ['#2563EB','#059669','#DC2626','#D97706','#7C3AED','#0EA5E9','#DB2777','#65A30D','#EA580C','#0891B2']
+const vehicleColor = idx => MAP_PALETTE[idx % MAP_PALETTE.length]
 
 function StatBox({ label, value, sub, icon: Icon, color }) {
   return (
@@ -169,6 +177,68 @@ export default function Reports() {
     })()
     return () => { cancelled = true }
   }, [vehicles, dates.join(','), reloadKey]) // eslint-disable-line
+
+  /* ── Route Map tab: vehicle selection + Google Map rendering ───── */
+  const [selectedMapVehicles, setSelectedMapVehicles] = useState([])
+  const [mapsReady, setMapsReady] = useState(false)
+  const mapRef = useRef(null)
+  const gmap = useRef(null)
+  const polylinesRef = useRef({})
+  const didInitSelection = useRef(false)
+
+  // Default to "all vehicles shown" the first time the vehicle list loads,
+  // without stomping on the user's own picks on later refreshes.
+  useEffect(() => {
+    if (vehicles.length && !didInitSelection.current) {
+      didInitSelection.current = true
+      setSelectedMapVehicles(vehicles.map(v => v.imei))
+    }
+  }, [vehicles])
+
+  const toggleMapVehicle = imei => setSelectedMapVehicles(p => p.includes(imei) ? p.filter(x => x !== imei) : [...p, imei])
+  const selectAllMapVehicles = () => setSelectedMapVehicles(vehicles.map(v => v.imei))
+  const clearMapVehicles = () => setSelectedMapVehicles([])
+
+  // Create the map once, when the Route Map tab is first opened.
+  useEffect(() => {
+    if (activeTab !== 'map' || !mapRef.current || gmap.current) return
+    let cancelled = false
+    loadGoogleMaps().then(() => {
+      if (cancelled || !mapRef.current) return
+      gmap.current = new window.google.maps.Map(mapRef.current, {
+        center: { lat:11.5564, lng:104.9282 }, zoom: 12,
+        styles: LIVE_MAP_STYLE, streetViewControl:false, mapTypeControl:false,
+      })
+      setMapsReady(true)
+    }).catch(err => console.error(err))
+    return () => { cancelled = true }
+  }, [activeTab])
+
+  // Draw one polyline per trip, per selected vehicle, whenever the data or selection changes.
+  useEffect(() => {
+    if (!mapsReady || !gmap.current) return
+    Object.values(polylinesRef.current).flat().forEach(pl => pl.setMap(null))
+    polylinesRef.current = {}
+    const bounds = new window.google.maps.LatLngBounds()
+    let any = false
+    vehicles.forEach((v, idx) => {
+      if (!selectedMapVehicles.includes(v.imei)) return
+      const r = tripsByVehicle[v.imei]
+      if (!r || !r.trips.length) return
+      const color = vehicleColor(idx)
+      const lines = []
+      r.trips.forEach(trip => {
+        const path = trip.points.map(p => ({ lat: parseFloat(p.latitude), lng: parseFloat(p.longitude) }))
+        if (path.length < 2) return
+        lines.push(new window.google.maps.Polyline({
+          path, map: gmap.current, strokeColor: color, strokeOpacity: 0.85, strokeWeight: 4,
+        }))
+        path.forEach(pt => { bounds.extend(pt); any = true })
+      })
+      polylinesRef.current[v.imei] = lines
+    })
+    if (any) gmap.current.fitBounds(bounds)
+  }, [tripsByVehicle, selectedMapVehicles, mapsReady, vehicles])
 
   /* ── Alerts within the selected range ─────────────────────────── */
   const rangeAlerts = useMemo(() => {
@@ -241,6 +311,7 @@ export default function Reports() {
 
   const tabs = [
     { id:'overview',  label:'Overview'         },
+    { id:'map',       label:'Route Map'        },
     { id:'vehicles',  label:'Vehicle Report'   },
     { id:'alerts',    label:'Alert Summary'    },
     { id:'trips',     label:'Trip History'     },
@@ -300,10 +371,10 @@ export default function Reports() {
             <RefreshCw size={14} style={{ animation: loadingReport ? 'kvh-spin .8s linear infinite' : 'none' }}/>
           </button>
 
-          <Btn onClick={() => downloadCSV('fleet_report.csv',
+          <Btn onClick={() => downloadXLSX('fleet_report.xlsx',
             vehicleReport.map(v => [v.name, v.plate, v.driver, v.trips, v.distance, v.moving, v.stopped, v.alerts, v.status]),
             ['Vehicle','Plate','Driver','Trips','Distance','Moving','Stopped','Alerts','Status'])}>
-            <Download size={14} /> Export
+            <Download size={14} /> Export Excel
           </Btn>
         </div>
       </div>
@@ -394,15 +465,73 @@ export default function Reports() {
         </div>
       )}
 
+      {/* ── ROUTE MAP TAB ─────────────────────────────────────── */}
+      {activeTab === 'map' && (
+        <div style={{ display:'grid', gridTemplateColumns:'300px 1fr', gap:16, height:620 }}>
+          <Card style={{ padding:0, display:'flex', flexDirection:'column', overflow:'hidden' }}>
+            <div style={{ padding:'14px 16px', borderBottom:BORDER, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+              <div>
+                <div style={{ color:C.navy, fontWeight:700, fontSize:13 }}>Vehicles</div>
+                <div style={{ color:C.muted, fontSize:11 }}>Total distance — {range}</div>
+              </div>
+              <div style={{ display:'flex', gap:10 }}>
+                <span onClick={selectAllMapVehicles} style={{ color:C.accent, fontSize:11, fontWeight:600, cursor:'pointer' }}>All</span>
+                <span onClick={clearMapVehicles} style={{ color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>None</span>
+              </div>
+            </div>
+            <div style={{ flex:1, overflowY:'auto' }}>
+              {vehicles.length === 0 ? (
+                <div style={{ textAlign:'center', padding:30, color:'#94A3B8', fontSize:12 }}>No vehicles registered</div>
+              ) : vehicles.map((v, idx) => {
+                const checked = selectedMapVehicles.includes(v.imei)
+                const row = vehicleReport.find(r => r.imei === v.imei)
+                return (
+                  <label key={v.imei} style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 16px', borderBottom:BORDER, cursor:'pointer' }}>
+                    <input type="checkbox" checked={checked} onChange={() => toggleMapVehicle(v.imei)} style={{ cursor:'pointer' }} />
+                    <span style={{ width:10, height:10, borderRadius:'50%', background:vehicleColor(idx), flexShrink:0 }} />
+                    <div style={{ flex:1, minWidth:0 }}>
+                      <div style={{ color:C.navy, fontSize:12.5, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{v.name}</div>
+                      <div style={{ color:C.muted, fontSize:11 }}>{row?.distance || '0 km'} · {row?.trips || 0} trips</div>
+                    </div>
+                  </label>
+                )
+              })}
+            </div>
+            <div style={{ padding:'12px 16px', borderTop:BORDER }}>
+              <Btn onClick={() => downloadXLSX('vehicle_distance.xlsx',
+                vehicleReport.map(v => [v.name, v.plate, v.distance, v.trips, v.moving, v.stopped]),
+                ['Vehicle','Plate','Total Distance','Trips','Moving Time','Stop Time'])}
+                style={{ width:'100%', justifyContent:'center' }}>
+                <Download size={13} /> Export Distance (Excel)
+              </Btn>
+            </div>
+          </Card>
+
+          <Card style={{ padding:0, position:'relative', overflow:'hidden' }}>
+            <div ref={mapRef} style={{ position:'absolute', inset:0 }} />
+            {!mapsReady && (
+              <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, fontSize:13, background:'#F8FAFC' }}>
+                Loading map…
+              </div>
+            )}
+            {mapsReady && selectedMapVehicles.length === 0 && (
+              <div style={{ position:'absolute', top:14, left:14, background:'white', border:BORDER, borderRadius:8, padding:'8px 12px', fontSize:12, color:C.muted, boxShadow:'0 2px 8px rgba(0,0,0,.08)' }}>
+                Select a vehicle to see its route
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
       {/* ── VEHICLE REPORT TAB ────────────────────────────────── */}
       {activeTab === 'vehicles' && (
         <Card>
           <div style={{ padding:'14px 18px', borderBottom:BORDER, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
             <div style={{ color:C.navy, fontWeight:700, fontSize:14 }}>Vehicle Performance — {range}</div>
-            <Btn onClick={() => downloadCSV('vehicle_report.csv',
+            <Btn onClick={() => downloadXLSX('vehicle_report.xlsx',
               vehicleReport.map(v => [v.name, v.plate, v.driver, v.trips, v.distance, v.moving, v.stopped, v.alerts, v.status]),
               ['Vehicle','Plate','Driver','Trips','Distance','Moving Time','Stop Time','Alerts','Status'])}>
-              <Download size={13} /> Export CSV
+              <Download size={13} /> Export Excel
             </Btn>
           </div>
           <div style={{ overflowX:'auto' }}>
@@ -517,10 +646,10 @@ export default function Reports() {
           <div style={{ padding:'14px 18px', borderBottom:BORDER, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
             <div style={{ color:C.navy, fontWeight:700, fontSize:14 }}>Trip History — {range} (latest 50)</div>
             <div style={{ display:'flex', gap:8 }}>
-              <Btn onClick={() => downloadCSV('trip_history.csv',
+              <Btn onClick={() => downloadXLSX('trip_history.xlsx',
                 tripHistory.map(t => [t.vehicleName, t.driver, fmtDate(t.start), fmtTime(t.start), fmtTime(t.end), Math.round(t.distanceKm)+' km', Math.round(t.maxSpeed)+' km/h', t.maxSpeed>80?'Over Speed':'Completed']),
                 ['Vehicle','Driver','Date','Start','End','Distance','Max Speed','Status'])}>
-                <Download size={13} /> Export
+                <Download size={13} /> Export Excel
               </Btn>
             </div>
           </div>
