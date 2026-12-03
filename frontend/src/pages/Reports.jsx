@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import * as XLSX   from 'xlsx'
 import { useApi }  from '../hooks/useApi.js'
 import { api }     from '../api/client.js'
@@ -113,10 +114,24 @@ function RangeDatePicker({ from, to, onChange }) {
   const [pendingFrom, setPendingFrom] = useState(from)
   const [pendingTo,   setPendingTo]   = useState(to)
   const [hover,   setHover]   = useState(null)
-  const wrapRef = useRef(null)
+  const [pos,     setPos]     = useState({ top:0, left:0 })
+  const btnRef  = useRef(null)
+  const popRef  = useRef(null)
+
+  const openPicker = () => {
+    const r = btnRef.current.getBoundingClientRect()
+    // Keep the 420px-wide popover on screen even when the trigger sits
+    // near the right edge of the viewport.
+    const left = Math.min(r.left, window.innerWidth - 436)
+    setPos({ top: r.bottom + 8, left: Math.max(8, left) })
+    setOpen(true)
+  }
 
   useEffect(() => {
-    const onClickOutside = e => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false) }
+    const onClickOutside = e => {
+      if (btnRef.current?.contains(e.target)) return
+      if (popRef.current && !popRef.current.contains(e.target)) setOpen(false)
+    }
     document.addEventListener('mousedown', onClickOutside)
     return () => document.removeEventListener('mousedown', onClickOutside)
   }, [])
@@ -206,16 +221,16 @@ function RangeDatePicker({ from, to, onChange }) {
   if (nextM > 11) { nextM = 0; nextY += 1 }
 
   return (
-    <div ref={wrapRef} style={{ position:'relative' }}>
-      <button onClick={() => setOpen(o => !o)}
+    <div style={{ position:'relative' }}>
+      <button ref={btnRef} onClick={() => open ? setOpen(false) : openPicker()}
         style={{ display:'flex', alignItems:'center', gap:8, width:'100%', padding:'8px 10px', border:BORDER, borderRadius:8, background:'white', cursor:'pointer', fontSize:12, color:C.navy, fontWeight:600 }}>
         <Calendar size={13} color={C.muted}/>
         <span style={{ flex:1, textAlign:'left' }}>{from || '—'} <span style={{ color:C.faint, fontWeight:400 }}>→</span> {to || '—'}</span>
       </button>
 
-      {open && (
-        <div onMouseLeave={() => setHover(null)}
-          style={{ position:'absolute', top:'calc(100% + 8px)', left:0, background:'white', borderRadius:16, boxShadow:'0 16px 48px rgba(15,23,42,.18)', zIndex:50, padding:'18px 20px 16px', width:420 }}>
+      {open && createPortal(
+        <div ref={popRef} onMouseLeave={() => setHover(null)}
+          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:16, boxShadow:'0 16px 48px rgba(15,23,42,.22)', zIndex:9999, padding:'18px 20px 16px', width:420, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
 
           <div style={{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap' }}>
             {[[7,'Last 7 days'],[30,'Last 30 days'],[90,'Last 90 days']].map(([d,l]) => (
@@ -248,7 +263,8 @@ function RangeDatePicker({ from, to, onChange }) {
               Apply
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
