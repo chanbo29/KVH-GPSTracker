@@ -184,7 +184,16 @@ export default function Reports() {
   const mapRef = useRef(null)
   const gmap = useRef(null)
   const polylinesRef = useRef({})
+  const markersRef = useRef([])
   const didInitSelection = useRef(false)
+
+  // Seed the From/To inputs with whatever range is active the first time
+  // this tab is opened, so the map isn't blank before the user picks dates.
+  useEffect(() => {
+    if (activeTab === 'map' && !dateFrom && !dateTo && dates.length) {
+      setDateFrom(dates[0]); setDateTo(dates[dates.length - 1])
+    }
+  }, [activeTab]) // eslint-disable-line
 
   // Default to "all vehicles shown" the first time the vehicle list loads,
   // without stomping on the user's own picks on later refreshes.
@@ -214,11 +223,15 @@ export default function Reports() {
     return () => { cancelled = true }
   }, [activeTab])
 
-  // Draw one polyline per trip, per selected vehicle, whenever the data or selection changes.
+  // Draw one polyline per trip, per selected vehicle, plus a start/end marker
+  // for the vehicle's overall route in the range — same visual language as
+  // the History/Playback page (green = start, red = end of route).
   useEffect(() => {
     if (!mapsReady || !gmap.current) return
     Object.values(polylinesRef.current).flat().forEach(pl => pl.setMap(null))
     polylinesRef.current = {}
+    markersRef.current.forEach(m => m.setMap(null))
+    markersRef.current = []
     const bounds = new window.google.maps.LatLngBounds()
     let any = false
     vehicles.forEach((v, idx) => {
@@ -236,6 +249,24 @@ export default function Reports() {
         path.forEach(pt => { bounds.extend(pt); any = true })
       })
       polylinesRef.current[v.imei] = lines
+
+      const firstPt = r.trips[0].points[0]
+      const lastTrip = r.trips[r.trips.length - 1]
+      const lastPt = lastTrip.points[lastTrip.points.length - 1]
+      if (firstPt) {
+        markersRef.current.push(new window.google.maps.Marker({
+          position: { lat: parseFloat(firstPt.latitude), lng: parseFloat(firstPt.longitude) },
+          map: gmap.current, title: `${v.name} — route start`,
+          icon: { path: window.google.maps.SymbolPath.CIRCLE, scale: 7, fillColor: C.green, fillOpacity: 1, strokeColor: 'white', strokeWeight: 2 },
+        }))
+      }
+      if (lastPt) {
+        markersRef.current.push(new window.google.maps.Marker({
+          position: { lat: parseFloat(lastPt.latitude), lng: parseFloat(lastPt.longitude) },
+          map: gmap.current, title: `${v.name} — route end`,
+          icon: { path: window.google.maps.SymbolPath.CIRCLE, scale: 7, fillColor: C.red, fillOpacity: 1, strokeColor: 'white', strokeWeight: 2 },
+        }))
+      }
     })
     if (any) gmap.current.fitBounds(bounds)
   }, [tripsByVehicle, selectedMapVehicles, mapsReady, vehicles])
@@ -469,14 +500,25 @@ export default function Reports() {
       {activeTab === 'map' && (
         <div style={{ display:'grid', gridTemplateColumns:'300px 1fr', gap:16, height:620 }}>
           <Card style={{ padding:0, display:'flex', flexDirection:'column', overflow:'hidden' }}>
-            <div style={{ padding:'14px 16px', borderBottom:BORDER, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-              <div>
+            <div style={{ padding:'14px 16px', borderBottom:BORDER, display:'flex', flexDirection:'column', gap:10 }}>
+              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
                 <div style={{ color:C.navy, fontWeight:700, fontSize:13 }}>Vehicles</div>
-                <div style={{ color:C.muted, fontSize:11 }}>Total distance — {range}</div>
+                <div style={{ display:'flex', gap:10 }}>
+                  <span onClick={selectAllMapVehicles} style={{ color:C.accent, fontSize:11, fontWeight:600, cursor:'pointer' }}>All</span>
+                  <span onClick={clearMapVehicles} style={{ color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>None</span>
+                </div>
               </div>
-              <div style={{ display:'flex', gap:10 }}>
-                <span onClick={selectAllMapVehicles} style={{ color:C.accent, fontSize:11, fontWeight:600, cursor:'pointer' }}>All</span>
-                <span onClick={clearMapVehicles} style={{ color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>None</span>
+              <div>
+                <div style={{ color:C.muted, fontSize:11, marginBottom:5 }}>Route date range</div>
+                <div style={{ display:'flex', gap:6, alignItems:'center' }}>
+                  <input type="date" value={dateFrom}
+                    onChange={e => { setDateFrom(e.target.value); if (range !== 'Custom') setRange('Custom') }}
+                    style={{ flex:1, minWidth:0, padding:'7px 8px', border:BORDER, borderRadius:7, fontSize:11.5, color:C.navy, outline:'none' }} />
+                  <span style={{ color:C.muted, fontSize:11 }}>to</span>
+                  <input type="date" value={dateTo}
+                    onChange={e => { setDateTo(e.target.value); if (range !== 'Custom') setRange('Custom') }}
+                    style={{ flex:1, minWidth:0, padding:'7px 8px', border:BORDER, borderRadius:7, fontSize:11.5, color:C.navy, outline:'none' }} />
+                </div>
               </div>
             </div>
             <div style={{ flex:1, overflowY:'auto' }}>
