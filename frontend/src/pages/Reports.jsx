@@ -149,7 +149,7 @@ export default function Reports() {
 
   const [range,      setRange]      = useState('Last 7 Days')
   const [showRange,  setShowRange]  = useState(false)
-  const [activeTab,  setActiveTab]  = useState('overview')
+  const [activeTab,  setActiveTab]  = useState('map')
   const [dateFrom,   setDateFrom]   = useState('')
   const [dateTo,     setDateTo]     = useState('')
   const [reloadKey,  setReloadKey]  = useState(0)
@@ -319,17 +319,23 @@ export default function Reports() {
   const vehicleReport = useMemo(() => vehicles.map(v => {
     const r = tripsByVehicle[v.imei] || { trips:[], movingSeconds:0, stoppedSeconds:0 }
     const vAlerts = rangeAlerts.filter(a => a.imei === v.imei).length
+    const distanceKm = Math.round(r.trips.reduce((a,t)=>a+t.distanceKm,0))
     return {
       imei: v.imei, name: v.name, plate: v.plate,
       driver: v.owner && v.owner !== 'Unassigned' ? v.owner : 'Unassigned',
       trips: r.trips.length,
-      distance: Math.round(r.trips.reduce((a,t)=>a+t.distanceKm,0)) + ' km',
+      distanceKm,
+      distance: distanceKm + ' km',
       moving: fmtHours(r.movingSeconds),
       stopped: fmtHours(r.stoppedSeconds),
       alerts: vAlerts,
       status: v.status,
     }
   }), [vehicles, tripsByVehicle, rangeAlerts])
+
+  /* ── Same rows, ranked by distance — the leaderboard the Vehicle Report tab shows ── */
+  const rankedVehicleReport = useMemo(() => [...vehicleReport].sort((a,b) => b.distanceKm - a.distanceKm), [vehicleReport])
+  const maxVehicleDistanceKm = Math.max(1, ...vehicleReport.map(v => v.distanceKm))
 
   /* ── Trip history (flattened, newest first, capped) ─────────────── */
   const tripHistory = useMemo(() => {
@@ -341,7 +347,6 @@ export default function Reports() {
   }, [allTrips, vehicles])
 
   const tabs = [
-    { id:'overview',  label:'Overview'         },
     { id:'map',       label:'Route Map'        },
     { id:'vehicles',  label:'Vehicle Report'   },
     { id:'alerts',    label:'Alert Summary'    },
@@ -411,14 +416,42 @@ export default function Reports() {
       </div>
       <LoadingBar show={loadingReport}/>
 
-      {/* Stat boxes */}
-      <div style={{ display:'flex', gap:14, marginBottom:24, marginTop: loadingReport ? 12 : 0 }}>
-        <StatBox label="Total Trips"     value={totalTrips}            sub={range}              icon={Car}           color={C.accent} />
-        <StatBox label="Total Distance"  value={totalDistance + ' km'} sub="All vehicles"       icon={MapPin}        color={C.blue}   />
-        <StatBox label="Avg Speed"       value={avgSpeed + ' km/h'}    sub="Fleet average"      icon={Gauge}         color="#7C3AED"  />
-        <StatBox label="Active Hours"    value={fmtHours(totalMoving)} sub="Engine on time"     icon={Clock}         color={C.green}  />
-        <StatBox label="Total Alerts"    value={rangeAlerts.length}    sub="Requires attention" icon={AlertTriangle} color={C.red}    />
-      </div>
+      {/* Hero — the one number that matters (total km driven), with everything
+          else folded in as quiet supporting detail rather than five equal tiles. */}
+      <Card style={{ padding:'22px 24px', marginBottom:24, marginTop: loadingReport ? 12 : 0 }}>
+        <div style={{ display:'grid', gridTemplateColumns:'auto 1fr', gap:28, alignItems:'center' }}>
+          <div style={{ minWidth:180 }}>
+            <div style={{ color:C.muted, fontSize:12, fontWeight:500, marginBottom:6 }}>Distance driven · {range}</div>
+            <div style={{ display:'flex', alignItems:'baseline', gap:6 }}>
+              <span style={{ color:C.navy, fontSize:40, fontWeight:800, letterSpacing:'-0.5px' }}>{totalDistance}</span>
+              <span style={{ color:C.muted, fontSize:16, fontWeight:600 }}>km</span>
+            </div>
+            <div style={{ display:'flex', flexWrap:'wrap', gap:'6px 16px', marginTop:14 }}>
+              {[
+                { label:'Trips',    value:totalTrips,              icon:Car,           color:C.accent },
+                { label:'Avg speed',value:avgSpeed + ' km/h',      icon:Gauge,         color:'#7C3AED' },
+                { label:'Active',   value:fmtHours(totalMoving),   icon:Clock,         color:C.green },
+                { label:'Alerts',   value:rangeAlerts.length,      icon:AlertTriangle, color: rangeAlerts.length ? C.red : C.muted },
+              ].map(s => (
+                <div key={s.label} style={{ display:'flex', alignItems:'center', gap:6 }}>
+                  <s.icon size={13} color={s.color} />
+                  <span style={{ color:C.navy, fontWeight:700, fontSize:13 }}>{s.value}</span>
+                  <span style={{ color:C.faint, fontSize:12 }}>{s.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div>
+            <ResponsiveContainer width="100%" height={110}>
+              <BarChart data={dailyData} barSize={dailyData.length > 14 ? 6 : 22}>
+                <XAxis dataKey="day" tick={{ fontSize:10.5, fill:C.faint }} axisLine={false} tickLine={false} interval={dailyData.length > 10 ? 'preserveStartEnd' : 0} />
+                <Tooltip cursor={{ fill:C.bg }} contentStyle={{ borderRadius:8, border:BORDER, fontSize:12 }} formatter={v => [v + ' km', 'Distance']} />
+                <Bar dataKey="distance" fill={C.accent} radius={[4,4,0,0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </Card>
 
       {/* Tabs */}
       <div style={{ display:'flex', gap:2, marginBottom:20, background:'white', padding:4, borderRadius:10, width:'fit-content', border:BORDER }}>
@@ -429,72 +462,6 @@ export default function Reports() {
           </button>
         ))}
       </div>
-
-      {/* ── OVERVIEW TAB ──────────────────────────────────────── */}
-      {activeTab === 'overview' && (
-        <div>
-          <div style={{ display:'grid', gridTemplateColumns:'2fr 1fr', gap:16, marginBottom:16 }}>
-            <Card style={{ padding:20 }}>
-              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:18 }}>
-                <div>
-                  <div style={{ color:C.navy, fontWeight:700, fontSize:14 }}>Daily Trips</div>
-                  <div style={{ color:C.muted, fontSize:12 }}>Number of trips per day</div>
-                </div>
-                <TrendingUp size={16} color={C.green} />
-              </div>
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={dailyData} barSize={28}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-                  <XAxis dataKey="day" tick={{ fontSize:11, fill:C.muted }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize:11, fill:C.muted }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ borderRadius:8, border:BORDER, fontSize:12 }} />
-                  <Bar dataKey="trips" fill={C.accent} radius={[4,4,0,0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </Card>
-
-            <Card style={{ padding:20 }}>
-              <div style={{ color:C.navy, fontWeight:700, fontSize:14, marginBottom:4 }}>Alert Types</div>
-              <div style={{ color:C.muted, fontSize:12, marginBottom:18 }}>{range}</div>
-              {alertBreakdown.length === 0 ? (
-                <div style={{ color:'#CBD5E1', fontSize:13, textAlign:'center', padding:'20px 0' }}>No alerts in this range</div>
-              ) : (
-                <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
-                  {alertBreakdown.map(a => (
-                    <div key={a.type}>
-                      <div style={{ display:'flex', justifyContent:'space-between', marginBottom:5 }}>
-                        <span style={{ color:C.navy, fontSize:13, fontWeight:500 }}>{a.type}</span>
-                        <span style={{ color:a.color, fontWeight:700, fontSize:13 }}>{a.count}</span>
-                      </div>
-                      <div style={{ height:6, background:'#F1F5F9', borderRadius:4, overflow:'hidden' }}>
-                        <div style={{ height:'100%', width: (a.count / maxAlertCount * 100) + '%', background:a.color, borderRadius:4, transition:'width .5s' }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-          </div>
-
-          <Card style={{ padding:20 }}>
-            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:18 }}>
-              <div>
-                <div style={{ color:C.navy, fontWeight:700, fontSize:14 }}>Distance Traveled</div>
-                <div style={{ color:C.muted, fontSize:12 }}>Total km per day across all vehicles</div>
-              </div>
-            </div>
-            <ResponsiveContainer width="100%" height={180}>
-              <LineChart data={dailyData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-                <XAxis dataKey="day" tick={{ fontSize:11, fill:C.muted }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize:11, fill:C.muted }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ borderRadius:8, border:BORDER, fontSize:12 }} />
-                <Line type="monotone" dataKey="distance" stroke={C.accent} strokeWidth={2.5} dot={{ r:4, fill:C.accent }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </Card>
-        </div>
-      )}
 
       {/* ── ROUTE MAP TAB ─────────────────────────────────────── */}
       {activeTab === 'map' && (
@@ -565,13 +532,16 @@ export default function Reports() {
         </div>
       )}
 
-      {/* ── VEHICLE REPORT TAB ────────────────────────────────── */}
+      {/* ── VEHICLE REPORT TAB — ranked by distance, farthest first ─── */}
       {activeTab === 'vehicles' && (
         <Card>
           <div style={{ padding:'14px 18px', borderBottom:BORDER, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-            <div style={{ color:C.navy, fontWeight:700, fontSize:14 }}>Vehicle Performance — {range}</div>
+            <div>
+              <div style={{ color:C.navy, fontWeight:700, fontSize:14 }}>Vehicle Performance — {range}</div>
+              <div style={{ color:C.muted, fontSize:11.5, marginTop:2 }}>Ranked by distance driven</div>
+            </div>
             <Btn onClick={() => downloadXLSX('vehicle_report.xlsx',
-              vehicleReport.map(v => [v.name, v.plate, v.driver, v.trips, v.distance, v.moving, v.stopped, v.alerts, v.status]),
+              rankedVehicleReport.map(v => [v.name, v.plate, v.driver, v.trips, v.distance, v.moving, v.stopped, v.alerts, v.status]),
               ['Vehicle','Plate','Driver','Trips','Distance','Moving Time','Stop Time','Alerts','Status'])}>
               <Download size={13} /> Export Excel
             </Btn>
@@ -580,18 +550,19 @@ export default function Reports() {
             <table style={{ width:'100%', borderCollapse:'collapse' }}>
               <thead>
                 <tr style={{ background:'#F8FAFC' }}>
-                  {['Vehicle','Plate','Driver','Trips','Distance','Moving Time','Stop Time','Alerts','Status'].map(h => (
+                  {['#','Vehicle','Plate','Driver','Trips','Distance','Moving Time','Stop Time','Alerts','Status'].map(h => (
                     <th key={h} style={{ padding:'10px 16px', textAlign:'left', color:C.muted, fontSize:11, fontWeight:600, borderBottom:BORDER, whiteSpace:'nowrap' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {vehicleReport.length === 0 ? (
-                  <tr><td colSpan={9} style={{ textAlign:'center', padding:40, color:'#94A3B8' }}>No vehicles registered</td></tr>
-                ) : vehicleReport.map((v, i) => (
-                  <tr key={i} style={{ borderBottom:BORDER }}
+                {rankedVehicleReport.length === 0 ? (
+                  <tr><td colSpan={10} style={{ textAlign:'center', padding:40, color:'#94A3B8' }}>No vehicles registered</td></tr>
+                ) : rankedVehicleReport.map((v, i) => (
+                  <tr key={v.imei} style={{ borderBottom:BORDER }}
                     onMouseEnter={e => e.currentTarget.style.background = C.bg}
                     onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                    <td style={{ padding:'12px 16px', color: i < 3 ? C.accent : C.faint, fontWeight:700, fontSize:12.5 }}>{i + 1}</td>
                     <td style={{ padding:'12px 16px' }}>
                       <div style={{ display:'flex', alignItems:'center', gap:8 }}>
                         <div style={{ width:32, height:32, borderRadius:8, background:C.accentL, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
@@ -603,7 +574,14 @@ export default function Reports() {
                     <td style={{ padding:'12px 16px', color:C.muted, fontSize:12 }}>{v.plate}</td>
                     <td style={{ padding:'12px 16px', color:C.navy, fontSize:13 }}>{v.driver}</td>
                     <td style={{ padding:'12px 16px', color:C.navy, fontWeight:600, fontSize:13 }}>{v.trips}</td>
-                    <td style={{ padding:'12px 16px', color:C.navy, fontSize:13 }}>{v.distance}</td>
+                    <td style={{ padding:'12px 16px', minWidth:140 }}>
+                      <div style={{ display:'flex', alignItems:'center', gap:8 }}>
+                        <span style={{ color:C.navy, fontWeight:600, fontSize:13, minWidth:48 }}>{v.distance}</span>
+                        <div style={{ flex:1, height:6, background:'#F1F5F9', borderRadius:4, overflow:'hidden' }}>
+                          <div style={{ height:'100%', width:(v.distanceKm / maxVehicleDistanceKm * 100) + '%', background:C.accent, borderRadius:4 }} />
+                        </div>
+                      </div>
+                    </td>
                     <td style={{ padding:'12px 16px' }}>
                       <span style={{ background:'#ECFDF5', color:C.green, padding:'3px 10px', borderRadius:20, fontSize:11, fontWeight:600 }}>{v.moving}</span>
                     </td>
