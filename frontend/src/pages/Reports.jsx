@@ -152,21 +152,16 @@ function RangeDatePicker({ from, to, onChange }) {
 
   const pick = iso => {
     if (!pendingFrom || (pendingFrom && pendingTo)) { setPendingFrom(iso); setPendingTo(null); return }
-    if (iso < pendingFrom) { setPendingFrom(iso); setPendingTo(null); return }
-    setPendingTo(iso)
-  }
-
-  const apply = () => {
-    if (pendingFrom && pendingTo) { onChange(pendingFrom, pendingTo); setOpen(false) }
-  }
-  const preset = (days, label) => {
-    const today = new Date()
-    const start = new Date(today); start.setDate(start.getDate() - (days - 1))
-    const f = fmtDate(start), t = fmtDate(today)
+    // Second click -- commit right away, no separate Apply step needed.
+    const f = iso < pendingFrom ? iso : pendingFrom
+    const t = iso < pendingFrom ? pendingFrom : iso
     setPendingFrom(f); setPendingTo(t)
     onChange(f, t)
     setOpen(false)
   }
+
+  const applyDates = (f, t) => { setPendingFrom(f); setPendingTo(t); onChange(f, t); setOpen(false) }
+  const preset = (f, t) => applyDates(f, t)
 
   const todayIso = fmtDate(new Date())
   const rangeEnd = pendingTo || hover
@@ -233,10 +228,24 @@ function RangeDatePicker({ from, to, onChange }) {
           style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:16, boxShadow:'0 16px 48px rgba(15,23,42,.22)', zIndex:9999, padding:'18px 20px 16px', width:420, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
 
           <div style={{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap' }}>
-            {[[7,'Last 7 days'],[30,'Last 30 days'],[90,'Last 90 days']].map(([d,l]) => (
-              <button key={l} onClick={() => preset(d, l)}
+            {(() => {
+              const today = new Date()
+              const d = n => { const x = new Date(today); x.setDate(x.getDate() - n); return fmtDate(x) }
+              const monthStart = new Date(today.getFullYear(), today.getMonth(), 1)
+              const lastMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1)
+              const lastMonthEnd   = new Date(today.getFullYear(), today.getMonth(), 0)
+              return [
+                ['Today',      [d(0), d(0)]],
+                ['Yesterday',  [d(1), d(1)]],
+                ['Last 7 days',[d(6), d(0)]],
+                ['Last 30 days',[d(29), d(0)]],
+                ['This month', [fmtDate(monthStart), d(0)]],
+                ['Last month', [fmtDate(lastMonthStart), fmtDate(lastMonthEnd)]],
+              ]
+            })().map(([label, [f, t]]) => (
+              <button key={label} onClick={() => preset(f, t)}
                 style={{ padding:'6px 10px', borderRadius:20, border:BORDER, background:C.bg, color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>
-                {l}
+                {label}
               </button>
             ))}
           </div>
@@ -256,12 +265,8 @@ function RangeDatePicker({ from, to, onChange }) {
             {renderMonth(nextY, nextM)}
           </div>
 
-          <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', gap:10, marginTop:14, paddingTop:14, borderTop:BORDER }}>
-            <button onClick={() => setOpen(false)} style={{ border:'none', background:'none', color:C.muted, fontSize:12.5, fontWeight:600, cursor:'pointer' }}>Cancel</button>
-            <button onClick={apply} disabled={!pendingFrom || !pendingTo}
-              style={{ border:'none', borderRadius:8, padding:'7px 16px', background: (pendingFrom && pendingTo) ? C.accent : '#CBD5E1', color:'white', fontSize:12.5, fontWeight:700, cursor: (pendingFrom && pendingTo) ? 'pointer' : 'default' }}>
-              Apply
-            </button>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginTop:14, paddingTop:14, borderTop:BORDER }}>
+            <button onClick={() => setOpen(false)} style={{ border:'none', background:'none', color:C.muted, fontSize:12.5, fontWeight:600, cursor:'pointer' }}>Close</button>
           </div>
         </div>,
         document.body
