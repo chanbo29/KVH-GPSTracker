@@ -107,7 +107,7 @@ const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000)
 // start then an end date, with the nights between them washed in a
 // continuous light band (not just two isolated dots) and a running
 // "N days" count plus quick presets at the bottom.
-function RangeDatePicker({ from, to, onChange }) {
+function RangeDatePicker({ from, to, onChange, imeis = [] }) {
   const [open,    setOpen]    = useState(false)
   const [viewY,   setViewY]   = useState(() => parseInt((from || fmtDate(new Date())).slice(0, 4), 10))
   const [viewM,   setViewM]   = useState(() => parseInt((from || fmtDate(new Date())).slice(5, 7), 10) - 1)
@@ -115,6 +115,7 @@ function RangeDatePicker({ from, to, onChange }) {
   const [pendingTo,   setPendingTo]   = useState(to)
   const [hover,   setHover]   = useState(null)
   const [pos,     setPos]     = useState({ top:0, left:0 })
+  const [availableDays, setAvailableDays] = useState(new Set())
   const btnRef  = useRef(null)
   const popRef  = useRef(null)
 
@@ -145,6 +146,26 @@ function RangeDatePicker({ from, to, onChange }) {
     while (m < 0) { m += 12; y -= 1 }
     setViewY(y); setViewM(m)
   }, [open]) // eslint-disable-line
+
+  // Mark days that have recorded GPS data (like the History page's picker)
+  // with a small dot, across both visible months, for every selected vehicle.
+  useEffect(() => {
+    if (!open || imeis.length === 0) { setAvailableDays(new Set()); return }
+    let cancelled = false
+    let nm = viewM + 1, ny = viewY
+    if (nm > 11) { nm = 0; ny += 1 }
+    const months = [
+      `${viewY}-${String(viewM + 1).padStart(2, '0')}`,
+      `${ny}-${String(nm + 1).padStart(2, '0')}`,
+    ]
+    Promise.all(
+      imeis.flatMap(imei => months.map(monthStr => api.vehicles.historyDates(imei, monthStr).catch(() => [])))
+    ).then(results => {
+      if (cancelled) return
+      setAvailableDays(new Set(results.flat()))
+    })
+    return () => { cancelled = true }
+  }, [open, viewY, viewM, imeis.join(',')]) // eslint-disable-line
 
   const shiftMonths = delta => {
     let m = viewM + delta, y = viewY
@@ -181,22 +202,23 @@ function RangeDatePicker({ from, to, onChange }) {
         </div>
         <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)' }}>
           {cells.map((d, i) => {
-            if (d == null) return <div key={i} style={{ height:34 }}/>
+            if (d == null) return <div key={i} style={{ height:42 }}/>
             const iso      = isoOf(y, m, d)
             const isFuture = iso > todayIso
             const isStart  = iso === pendingFrom
             const isEnd    = iso === pendingTo
             const inRange  = pendingFrom && rangeEnd && iso > (pendingFrom < rangeEnd ? pendingFrom : rangeEnd) && iso < (pendingFrom < rangeEnd ? rangeEnd : pendingFrom)
             const isToday  = iso === todayIso
+            const hasData  = availableDays.has(iso)
             return (
-              <div key={i} style={{ position:'relative', height:34 }}
+              <div key={i} style={{ position:'relative', height:42 }}
                 onMouseEnter={() => !isFuture && setHover(iso)}>
                 {(inRange || ((isStart || isEnd) && pendingFrom && rangeEnd)) && (
                   <div style={{ position:'absolute', top:5, bottom:5, left: isStart ? '50%' : 0, right: isEnd ? '50%' : 0, background:C.accentL }}/>
                 )}
-                <button disabled={isFuture} onClick={() => pick(iso)}
+                <button disabled={isFuture} onClick={() => pick(iso)} title={hasData ? 'Data recorded' : undefined}
                   style={{
-                    position:'relative', zIndex:1, width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center',
+                    position:'relative', zIndex:1, width:'100%', height:'100%', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'flex-start', gap:3, paddingTop:3,
                     border:'none', cursor: isFuture ? 'default' : 'pointer', background:'transparent',
                   }}>
                   <span style={{
@@ -206,6 +228,7 @@ function RangeDatePicker({ from, to, onChange }) {
                     fontWeight: (isStart || isEnd || isToday) ? 700 : 400, fontSize:13,
                     border: isToday && !isStart && !isEnd ? `1.5px solid ${C.accent}` : 'none',
                   }}>{d}</span>
+                  <span style={{ width:6, height:6, borderRadius:'50%', background: hasData ? ((isStart || isEnd) ? 'white' : C.accent) : 'transparent' }}/>
                 </button>
               </div>
             )
@@ -484,7 +507,8 @@ export default function Reports() {
                 <RefreshCw size={12} style={{ animation: loadingReport ? 'kvh-spin .8s linear infinite' : 'none' }}/>
               </button>
             </div>
-            <RangeDatePicker from={dateFrom} to={dateTo} onChange={(f,t) => { setDateFrom(f); setDateTo(t) }} />
+            <RangeDatePicker from={dateFrom} to={dateTo} onChange={(f,t) => { setDateFrom(f); setDateTo(t) }}
+              imeis={selectedMapVehicles.map(id => (vehicles || []).find(v => v.vehicle_id === id)?.imei).filter(Boolean)} />
           </div>
 
           <div style={{ padding:'12px 18px 10px', flexShrink:0 }}>
