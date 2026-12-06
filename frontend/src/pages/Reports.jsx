@@ -387,7 +387,8 @@ export default function Reports() {
       if (cancelled || !mapRef.current) return
       gmap.current = new window.google.maps.Map(mapRef.current, {
         center: { lat:11.5564, lng:104.9282 }, zoom: 12,
-        styles: LIVE_MAP_STYLE, streetViewControl:false, mapTypeControl:false,
+        styles: LIVE_MAP_STYLE, streetViewControl:false, mapTypeControl:true,
+        mapTypeControlOptions: { position: window.google.maps.ControlPosition.TOP_RIGHT, style: window.google.maps.MapTypeControlStyle.HORIZONTAL_BAR },
       })
       setMapsReady(true)
     }).catch(err => console.error(err))
@@ -554,8 +555,9 @@ export default function Reports() {
 
           <div style={{ padding:'12px 18px', borderTop:BORDER, flexShrink:0 }}>
             <Btn onClick={() => downloadXLSX('vehicle_route_report.xlsx',
-              vehicleReport.map(v => [v.name, v.plate, v.distance, v.trips]),
-              ['Vehicle','Plate','Total Distance','Trips'])}
+              vehicleReport.filter(v => selectedMapVehicles.includes(v.imei))
+                .map(v => [v.name, v.plate, dateFrom, dateTo, v.distance, v.trips]),
+              ['Vehicle','Plate','Date From','Date To','Total Distance','Trips'])}
               style={{ width:'100%', justifyContent:'center' }}>
               <Download size={13} /> Export (Excel)
             </Btn>
