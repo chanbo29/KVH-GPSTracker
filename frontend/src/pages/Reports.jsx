@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import * as XLSX   from 'xlsx'
+import ExcelJS     from 'exceljs'
 import { useApi }  from '../hooks/useApi.js'
 import { api }     from '../api/client.js'
 import { C } from '../constants/colors.js'
@@ -67,12 +67,58 @@ function computeTrips(logs) {
   return trips
 }
 
-function downloadXLSX(filename, rows, headers, sheetName = 'Report') {
-  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows])
-  ws['!cols'] = headers.map((h, i) => ({ wch: Math.max(h.length, ...rows.map(r => String(r[i] ?? '').length)) + 2 }))
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, ws, sheetName)
-  XLSX.writeFile(wb, filename)
+async function downloadXLSX(filename, rows, headers, sheetName = 'Report') {
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', ySplit: 1 }] })
+
+  ws.columns = headers.map((h, i) => ({
+    header: h,
+    key: `c${i}`,
+    width: Math.max(h.length, ...rows.map(r => String(r[i] ?? '').length)) + 4,
+  }))
+
+  // Write every value as text so date-like strings (e.g. '2026-12-06')
+  // are never auto-parsed/reformatted by Excel.
+  rows.forEach(r => ws.addRow(r.map(v => (v == null ? '' : String(v)))))
+
+  const thinBorder = {
+    top:    { style: 'thin', color: { argb: 'FFD0D7E2' } },
+    left:   { style: 'thin', color: { argb: 'FFD0D7E2' } },
+    bottom: { style: 'thin', color: { argb: 'FFD0D7E2' } },
+    right:  { style: 'thin', color: { argb: 'FFD0D7E2' } },
+  }
+
+  const headerRow = ws.getRow(1)
+  headerRow.eachCell(cell => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1D4ED8' } }
+    cell.alignment = { vertical: 'middle', horizontal: 'center' }
+    cell.border = thinBorder
+  })
+  headerRow.height = 20
+
+  ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+    if (rowNumber === 1) return
+    row.eachCell({ includeEmpty: true }, cell => {
+      cell.border = thinBorder
+      cell.alignment = { vertical: 'middle' }
+    })
+    if (rowNumber % 2 === 0) {
+      row.eachCell({ includeEmpty: true }, cell => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F6FB' } }
+      })
+    }
+  })
+
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: headers.length } }
+
+  const buf = await wb.xlsx.writeBuffer()
+  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = filename
+  document.body.appendChild(a); a.click(); a.remove()
+  URL.revokeObjectURL(url)
 }
 
 // Stable color per vehicle (cycles if more vehicles than colors)
