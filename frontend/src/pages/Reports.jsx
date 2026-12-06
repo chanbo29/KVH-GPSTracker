@@ -139,8 +139,11 @@ function RangeDatePicker({ from, to, onChange }) {
   useEffect(() => {
     if (!open) return
     setPendingFrom(from); setPendingTo(to)
-    const base = from || fmtDate(new Date())
-    setViewY(parseInt(base.slice(0, 4), 10)); setViewM(parseInt(base.slice(5, 7), 10) - 1)
+    const base = to || from || fmtDate(new Date())
+    let m = parseInt(base.slice(5, 7), 10) - 2   // one month before the "to" month
+    let y = parseInt(base.slice(0, 4), 10)
+    while (m < 0) { m += 12; y -= 1 }
+    setViewY(y); setViewM(m)
   }, [open]) // eslint-disable-line
 
   const shiftMonths = delta => {
