@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import * as XLSX   from 'xlsx'
 import { useApi }  from '../hooks/useApi.js'
 import { api }     from '../api/client.js'
-import { C, LIVE_MAP_STYLE } from '../constants/colors.js'
+import { C } from '../constants/colors.js'
 import { loadGoogleMaps } from '../lib/googleMapsLoader.js'
 import Btn         from '../components/ui/Btn.jsx'
 import { Spinner }  from '../components/Loading.jsx'
@@ -387,8 +387,16 @@ export default function Reports() {
       if (cancelled || !mapRef.current) return
       gmap.current = new window.google.maps.Map(mapRef.current, {
         center: { lat:11.5564, lng:104.9282 }, zoom: 12,
-        styles: LIVE_MAP_STYLE, streetViewControl:false, mapTypeControl:true,
-        mapTypeControlOptions: { position: window.google.maps.ControlPosition.TOP_RIGHT, style: window.google.maps.MapTypeControlStyle.HORIZONTAL_BAR },
+        streetViewControl:false, fullscreenControl:false,
+        mapTypeControl:true,
+        mapTypeControlOptions: { position: window.google.maps.ControlPosition.TOP_LEFT, style: window.google.maps.MapTypeControlStyle.DROPDOWN_MENU },
+        // Same declutter as Live Tracking's own map: hide Google's POI
+        // pins and transit icons so they're never mistaken for route
+        // markers, without recoloring the base map itself.
+        styles: [
+          { featureType: 'poi',     stylers: [{ visibility: 'off' }] },
+          { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+        ],
       })
       setMapsReady(true)
     }).catch(err => console.error(err))
