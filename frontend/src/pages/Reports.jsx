@@ -306,7 +306,7 @@ export default function Reports() {
       const results = await Promise.all(vehicles.map(async v => {
         const dayLogs = await Promise.all(dates.map(d => api.vehicles.history(v.imei, d).catch(() => [])))
         const logs = dayLogs.flat().sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp))
-        return [v.imei, computeTrips(logs)]
+        return [v.vehicle_id, computeTrips(logs)]
       }))
       if (!cancelled) {
         setTripsByVehicle(Object.fromEntries(results))
@@ -318,9 +318,9 @@ export default function Reports() {
 
   /* ── Per-vehicle totals for the sidebar list + export ──────────── */
   const vehicleReport = useMemo(() => vehicles.map(v => {
-    const trips = tripsByVehicle[v.imei] || []
+    const trips = tripsByVehicle[v.vehicle_id] || []
     const distanceKm = Math.round(trips.reduce((a,t) => a + t.distanceKm, 0))
-    return { imei: v.imei, name: v.name, plate: v.plate, trips: trips.length, distanceKm, distance: distanceKm + ' km' }
+    return { vehicle_id: v.vehicle_id, imei: v.imei, name: v.name, plate: v.plate, trips: trips.length, distanceKm, distance: distanceKm + ' km' }
   }), [vehicles, tripsByVehicle])
 
   /* ── Search + fleet groups (same grouping Live Tracking uses) ──── */
@@ -339,21 +339,21 @@ export default function Reports() {
   useEffect(() => {
     if (vehicles.length && !didInitSelection.current) {
       didInitSelection.current = true
-      setSelectedMapVehicles(vehicles.map(v => v.imei))
+      setSelectedMapVehicles(vehicles.map(v => v.vehicle_id))
     }
   }, [vehicles])
-  const toggleMapVehicle   = imei => setSelectedMapVehicles(p => p.includes(imei) ? p.filter(x => x !== imei) : [...p, imei])
-  const selectAllVehicles  = () => setSelectedMapVehicles(vehicles.map(v => v.imei))
+  const toggleMapVehicle   = id => setSelectedMapVehicles(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id])
+  const selectAllVehicles  = () => setSelectedMapVehicles(vehicles.map(v => v.vehicle_id))
   const clearVehicles      = () => setSelectedMapVehicles([])
-  const isolateVehicle     = imei => setSelectedMapVehicles([imei])
+  const isolateVehicle     = id => setSelectedMapVehicles([id])
   const [hoverRow, setHoverRow] = useState(null)
   const groupSelectState = members => {
-    const n = members.filter(v => selectedMapVehicles.includes(v.imei)).length
+    const n = members.filter(v => selectedMapVehicles.includes(v.vehicle_id)).length
     return { allSelected: n === members.length && members.length > 0, someSelected: n > 0 && n < members.length }
   }
   const toggleGroupVehicles = members => {
     const { allSelected } = groupSelectState(members)
-    const ids = members.map(v => v.imei)
+    const ids = members.map(v => v.vehicle_id)
     setSelectedMapVehicles(prev => allSelected ? prev.filter(id => !ids.includes(id)) : [...new Set([...prev, ...ids])])
   }
 
@@ -407,8 +407,8 @@ export default function Reports() {
     const bounds = new window.google.maps.LatLngBounds()
     let any = false
     vehicles.forEach((v, idx) => {
-      if (!selectedMapVehicles.includes(v.imei)) return
-      const trips = tripsByVehicle[v.imei]
+      if (!selectedMapVehicles.includes(v.vehicle_id)) return
+      const trips = tripsByVehicle[v.vehicle_id]
       if (!trips || !trips.length) return
       const color = vehicleColor(idx)
       const lines = []
@@ -420,7 +420,7 @@ export default function Reports() {
         }))
         path.forEach(pt => { bounds.extend(pt); any = true })
       })
-      polylinesRef.current[v.imei] = lines
+      polylinesRef.current[v.vehicle_id] = lines
 
       const firstPt = trips[0].points[0]
       const lastTrip = trips[trips.length - 1]
@@ -448,7 +448,7 @@ export default function Reports() {
 
   // Whether any of the currently selected vehicles actually have GPS
   // history in this date range, so a silent blank map doesn't look broken.
-  const anyRouteData = selectedMapVehicles.some(imei => (tripsByVehicle[imei] || []).length > 0)
+  const anyRouteData = selectedMapVehicles.some(id => (tripsByVehicle[id] || []).length > 0)
 
   return (
     <div style={{ position:'relative', width:'100%', height:'100%', fontFamily:"'Inter','Kantumruy Pro',system-ui,-apple-system,sans-serif", overflow:'hidden', display:'flex' }}>
@@ -521,15 +521,15 @@ export default function Reports() {
                     <div style={{ fontSize:11, color:C.faint, padding:'4px 10px 8px' }}>No vehicles yet</div>
                   )}
                   {!collapsed && groupList.map(v => {
-                    const idx = vehicles.findIndex(x => x.imei === v.imei)
-                    const checked = selectedMapVehicles.includes(v.imei)
-                    const row = vehicleReport.find(r => r.imei === v.imei)
+                    const idx = vehicles.findIndex(x => x.vehicle_id === v.vehicle_id)
+                    const checked = selectedMapVehicles.includes(v.vehicle_id)
+                    const row = vehicleReport.find(r => r.vehicle_id === v.vehicle_id)
                     const hasData = (row?.trips || 0) > 0
                     return (
-                      <label key={v.imei} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 10px', marginBottom:2, borderRadius:8, cursor:'pointer' }}
-                        onMouseEnter={e => { e.currentTarget.style.background = C.bg; setHoverRow(v.imei) }}
+                      <label key={v.vehicle_id} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 10px', marginBottom:2, borderRadius:8, cursor:'pointer' }}
+                        onMouseEnter={e => { e.currentTarget.style.background = C.bg; setHoverRow(v.vehicle_id) }}
                         onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; setHoverRow(null) }}>
-                        <input type="checkbox" checked={checked} onChange={() => toggleMapVehicle(v.imei)} style={{ cursor:'pointer' }} />
+                        <input type="checkbox" checked={checked} onChange={() => toggleMapVehicle(v.vehicle_id)} style={{ cursor:'pointer' }} />
                         <span style={{ width:10, height:10, borderRadius:'50%', background: hasData ? vehicleColor(idx) : '#E2E8F0', flexShrink:0 }} />
                         <div style={{ flex:1, minWidth:0 }}>
                           <div style={{ color: hasData ? C.navy : C.faint, fontSize:12.5, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
@@ -537,9 +537,9 @@ export default function Reports() {
                           </div>
                           <div style={{ color:C.muted, fontSize:11 }}>{row?.distance || '0 km'} · {row?.trips || 0} trips</div>
                         </div>
-                        {hoverRow === v.imei && hasData && (
+                        {hoverRow === v.vehicle_id && hasData && (
                           <button type="button"
-                            onClick={e => { e.preventDefault(); e.stopPropagation(); isolateVehicle(v.imei) }}
+                            onClick={e => { e.preventDefault(); e.stopPropagation(); isolateVehicle(v.vehicle_id) }}
                             title="Show only this vehicle's route"
                             style={{ flexShrink:0, border:'none', background:C.accentL, color:C.accent, fontSize:10.5, fontWeight:700, borderRadius:6, padding:'4px 8px', cursor:'pointer' }}>
                             Only
@@ -555,7 +555,7 @@ export default function Reports() {
 
           <div style={{ padding:'12px 18px', borderTop:BORDER, flexShrink:0 }}>
             <Btn onClick={() => downloadXLSX('vehicle_route_report.xlsx',
-              vehicleReport.filter(v => selectedMapVehicles.includes(v.imei))
+              vehicleReport.filter(v => selectedMapVehicles.includes(v.vehicle_id))
                 .map(v => [v.name, v.plate, dateFrom, dateTo, v.distance, v.trips]),
               ['Vehicle','Plate','Date From','Date To','Total Distance','Trips'])}
               style={{ width:'100%', justifyContent:'center' }}>
