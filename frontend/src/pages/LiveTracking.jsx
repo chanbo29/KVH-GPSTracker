@@ -7,7 +7,7 @@ import {
 import carIconUrl   from '../assets/vehicle-icons/car.png'
 import motorIconUrl from '../assets/vehicle-icons/motor.png'
 import { api } from '../api/client.js'
-import { restrictedGroups } from '../lib/currentUser.js'
+import { restrictedGroups, getCurrentUser } from '../lib/currentUser.js'
 import { loadGoogleMaps } from '../lib/googleMapsLoader.js'
 import { MarkerClusterer } from '@googlemaps/markerclusterer'
 import { SuperClusterAlgorithm } from '@googlemaps/markerclusterer'
@@ -443,10 +443,23 @@ export default function LiveTracking() {
   // with a real imei still use it (markers are keyed by it elsewhere); only
   // the no-device case falls back to the vehicle's own unique vehicle_id.
   const labelKey = v => v.imei || `vid-${v.vehicle_id}`
-  const [hiddenLabels, setHiddenLabels] = useState(() => new Set())
+  // Which vehicles' checkboxes are shown is remembered per logged-in user
+  // (not just per browser), so switching staff accounts on the same PC
+  // doesn't inherit someone else's selection.
+  const hiddenLabelsStorageKey = () => {
+    const u = getCurrentUser()
+    return `kvh_hidden_labels_${u?.username || 'guest'}`
+  }
+  const [hiddenLabels, setHiddenLabels] = useState(() => {
+    try {
+      const saved = localStorage.getItem(hiddenLabelsStorageKey())
+      return saved ? new Set(JSON.parse(saved)) : new Set()
+    } catch { return new Set() }
+  })
   const hiddenLabelsRef = useRef(hiddenLabels)
   useEffect(() => {
     hiddenLabelsRef.current = hiddenLabels
+    try { localStorage.setItem(hiddenLabelsStorageKey(), JSON.stringify([...hiddenLabels])) } catch {}
     Object.keys(infoWins.current).forEach(imei => {
       infoWins.current[imei]?.setVisible(zoomLevelRef.current >= CLUSTER_LABEL_ZOOM && !hiddenLabels.has(imei) && !prevGrouped.current.has(imei))
     })
