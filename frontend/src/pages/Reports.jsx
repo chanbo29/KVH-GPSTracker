@@ -276,6 +276,7 @@ function slugifyType(label) {
 // Every column a report can export — picked when creating a custom report
 // Type (its chosen set becomes that type's default export columns).
 const COLUMN_DEFS = [
+  { key: 'no',           label: 'No.' },
   { key: 'vehicle',      label: 'Device' },
   { key: 'plate',        label: 'Plate' },
   { key: 'trips',        label: 'Trips' },
@@ -869,8 +870,9 @@ async function buildReportRows(report, vehicles) {
   // Build every possible column, then project onto only the ones this
   // report was saved to export (older saved reports have no `columns`
   // field at all, so they fall back to exporting everything available).
-  const cellFor = (r, key) => {
+  const cellFor = (r, key, i) => {
     switch (key) {
+      case 'no':           return i + 1
       case 'vehicle':      return r.vehicle.name
       case 'plate':        return r.vehicle.plate || '—'
       case 'trips':        return r.trips.length
@@ -896,7 +898,7 @@ async function buildReportRows(report, vehicles) {
   if (!activeColumns.length) activeColumns = ['vehicle']
 
   const headers = activeColumns.map(k => colLabel[k])
-  const rows = kept.map(r => activeColumns.map(k => cellFor(r, k)))
+  const rows = kept.map((r, i) => activeColumns.map(k => cellFor(r, k, i)))
 
   return { headers, rows, perVehicle: kept }
 }
