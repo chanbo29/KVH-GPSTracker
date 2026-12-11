@@ -258,6 +258,35 @@ function saveReports(list) {
 const TYPE_LABEL   = { general: 'General information', route: 'Route / Trips' }
 const FORMAT_LABEL = { html: 'HTML', xlsx: 'Excel', pdf: 'PDF' }
 
+// User-created report types (beyond the two built-in ones) are saved
+// here so they show up again next time — a custom type is computed the
+// same way as "General information", it just carries its own label.
+const CUSTOM_TYPES_KEY = 'kvh_custom_report_types_v1'
+function loadCustomTypes() {
+  try { return JSON.parse(localStorage.getItem(CUSTOM_TYPES_KEY) || '[]') } catch { return [] }
+}
+function saveCustomTypes(list) {
+  try { localStorage.setItem(CUSTOM_TYPES_KEY, JSON.stringify(list)) } catch {}
+}
+function slugifyType(label) {
+  const base = label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'type'
+  return `custom:${base}-${Date.now().toString(36)}`
+}
+
+// Every column a report can export — "Columns" in the creation modal lets
+// the user pick a subset instead of always exporting all of them.
+const COLUMN_DEFS = [
+  { key: 'vehicle',   label: 'Vehicle' },
+  { key: 'plate',     label: 'Plate' },
+  { key: 'trips',     label: 'Trips' },
+  { key: 'distance',  label: 'Total Distance (km)' },
+  { key: 'duration',  label: 'Duration (hh:mm)' },
+  { key: 'avgSpeed',  label: 'Avg Speed (km/h)' },
+  { key: 'maxSpeed',  label: 'Max Speed (km/h)' },
+  { key: 'overLimit', label: 'Over speed limit (events)' }, // only offered when a speed limit is set
+]
+const DEFAULT_COLUMNS = COLUMN_DEFS.map(c => c.key).filter(k => k !== 'overLimit')
+
 // Trip.com-style range calendar: two months shown side by side, pick a
 // start then an end date, with the nights between them washed in a
 // continuous light band (not just two isolated dots) and a running
@@ -457,11 +486,14 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
   )
 }
 
-/* ── Simple multi-select device picker (checklist popover) ──────── */
+/* ── Device picker — same grouped/collapsible checklist as the Live
+   Tracking and old Reports sidebars (group header with a tri-state
+   checkbox, chevron to collapse, vehicles nested underneath) ──────── */
 function DevicePicker({ vehicles, value, onChange }) {
   const [open, setOpen]     = useState(false)
   const [search, setSearch] = useState('')
   const [pos, setPos]       = useState({ top:0, left:0, width:0 })
+  const [collapsed, setCollapsed] = useState(() => new Set())
   const btnRef = useRef(null)
   const popRef = useRef(null)
 
@@ -476,20 +508,31 @@ function DevicePicker({ vehicles, value, onChange }) {
 
   const openPicker = () => {
     const r = btnRef.current.getBoundingClientRect()
-    const top = Math.min(r.bottom + 6, window.innerHeight - 340)
-    setPos({ top: Math.max(8, top), left: r.left, width: Math.max(r.width, 280) })
+    const top = Math.min(r.bottom + 6, window.innerHeight - 420)
+    setPos({ top: Math.max(8, top), left: r.left, width: Math.max(r.width, 320) })
     setOpen(true)
   }
+
+  const toggleCollapsed = g => setCollapsed(prev => {
+    const next = new Set(prev)
+    next.has(g) ? next.delete(g) : next.add(g)
+    return next
+  })
 
   const filtered = vehicles.filter(v => !search || v.name?.toLowerCase().includes(search.toLowerCase()) || v.plate?.toLowerCase().includes(search.toLowerCase()))
   const toggle = id => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id])
 
-  // Vehicle "type" in this fleet is its group/folder — offer a quick way
-  // to select every device in one group instead of ticking them one by one.
-  const groups = [...new Set(vehicles.map(v => v.group || 'Ungrouped'))].sort()
-  const selectGroup = g => {
-    const ids = vehicles.filter(v => (v.group || 'Ungrouped') === g).map(v => v.vehicle_id)
-    onChange([...new Set([...value, ...ids])])
+  const groupNames = [...new Set(filtered.map(v => v.group || 'Ungrouped'))]
+    .sort((a,b) => a==='Ungrouped' ? 1 : b==='Ungrouped' ? -1 : a.localeCompare(b))
+
+  const groupState = members => {
+    const n = members.filter(v => value.includes(v.vehicle_id)).length
+    return { allSelected: n === members.length && members.length > 0, someSelected: n > 0 && n < members.length }
+  }
+  const toggleGroup = members => {
+    const { allSelected } = groupState(members)
+    const ids = members.map(v => v.vehicle_id)
+    onChange(allSelected ? value.filter(id => !ids.includes(id)) : [...new Set([...value, ...ids])])
   }
 
   const label = value.length === 0 ? 'Select devices…'
@@ -506,35 +549,43 @@ function DevicePicker({ vehicles, value, onChange }) {
 
       {open && createPortal(
         <div ref={popRef}
-          style={{ position:'fixed', top:pos.top, left:pos.left, width:pos.width, background:'white', borderRadius:12, boxShadow:'0 16px 48px rgba(15,23,42,.22)', zIndex:10050, padding:10, maxHeight:320, display:'flex', flexDirection:'column' }}>
-          <div style={{ display:'flex', alignItems:'center', gap:8, background:C.bg, borderRadius:8, padding:'7px 9px', marginBottom:8 }}>
+          style={{ position:'fixed', top:pos.top, left:pos.left, width:pos.width, background:'white', borderRadius:12, boxShadow:'0 16px 48px rgba(15,23,42,.22)', zIndex:10050, padding:10, maxHeight:410, display:'flex', flexDirection:'column' }}>
+          <div style={{ display:'flex', alignItems:'center', gap:8, background:C.bg, borderRadius:8, padding:'7px 9px', marginBottom:8, flexShrink:0 }}>
             <Search size={12} color={C.faint}/>
             <input autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="Search…"
               style={{ flex:1, border:'none', outline:'none', fontSize:12, background:'transparent' }}/>
           </div>
-          <div style={{ display:'flex', gap:12, marginBottom:6 }}>
+          <div style={{ display:'flex', gap:12, marginBottom:8, flexShrink:0 }}>
             <span onClick={() => onChange(vehicles.map(v => v.vehicle_id))} style={{ color:C.accent, fontSize:11, fontWeight:600, cursor:'pointer' }}>Select all</span>
             <span onClick={() => onChange([])} style={{ color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>Clear</span>
           </div>
-          {groups.length > 1 && (
-            <div style={{ display:'flex', flexWrap:'wrap', gap:6, marginBottom:8 }}>
-              {groups.map(g => (
-                <span key={g} onClick={() => selectGroup(g)}
-                  style={{ padding:'3px 9px', borderRadius:12, background:C.accentL, color:C.accent, fontSize:10.5, fontWeight:700, cursor:'pointer' }}>
-                  + {g}
-                </span>
-              ))}
-            </div>
-          )}
           <div style={{ overflowY:'auto' }}>
             {filtered.length === 0 && <div style={{ fontSize:12, color:C.faint, padding:'8px 4px' }}>No devices found</div>}
-            {filtered.map(v => (
-              <label key={v.vehicle_id} style={{ display:'flex', alignItems:'center', gap:9, padding:'6px 4px', cursor:'pointer', borderRadius:6 }}>
-                <input type="checkbox" checked={value.includes(v.vehicle_id)} onChange={() => toggle(v.vehicle_id)} style={{ cursor:'pointer' }}/>
-                <Car size={12} color={C.muted}/>
-                <span style={{ fontSize:12.5, color:C.navy, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{v.name}</span>
-              </label>
-            ))}
+            {groupNames.map(gname => {
+              const members = filtered.filter(v => (v.group || 'Ungrouped') === gname)
+              const collapsedG = collapsed.has(gname)
+              const { allSelected, someSelected } = groupState(members)
+              return (
+                <div key={gname} style={{ marginBottom:2 }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:7, padding:'6px 4px' }}>
+                    <input type="checkbox" checked={allSelected} ref={el => { if (el) el.indeterminate = someSelected }}
+                      onChange={() => toggleGroup(members)} style={{ cursor:'pointer', flexShrink:0 }}/>
+                    <div onClick={() => toggleCollapsed(gname)} style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer', userSelect:'none', flex:1, minWidth:0 }}>
+                      {collapsedG ? <ChevronRight size={12} color={C.muted}/> : <ChevronDown size={12} color={C.muted}/>}
+                      <span style={{ fontSize:11.5, fontWeight:800, color:C.navy, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{gname}</span>
+                      <span style={{ fontSize:10.5, color:C.faint, flexShrink:0 }}>({members.length})</span>
+                    </div>
+                  </div>
+                  {!collapsedG && members.map(v => (
+                    <label key={v.vehicle_id} style={{ display:'flex', alignItems:'center', gap:9, padding:'6px 4px 6px 26px', cursor:'pointer', borderRadius:6 }}>
+                      <input type="checkbox" checked={value.includes(v.vehicle_id)} onChange={() => toggle(v.vehicle_id)} style={{ cursor:'pointer' }}/>
+                      <Car size={12} color={C.muted}/>
+                      <span style={{ fontSize:12.5, color:C.navy, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{v.name}</span>
+                    </label>
+                  ))}
+                </div>
+              )
+            })}
           </div>
         </div>,
         document.body
@@ -553,12 +604,16 @@ function ReportModal({ vehicles, onClose, onSave }) {
   const [from, setFrom]         = useState('')
   const [to, setTo]             = useState('')
   const [type, setType]         = useState('general')
+  const [customTypes, setCustomTypes] = useState(loadCustomTypes)
+  const [addingType, setAddingType]   = useState(false)
+  const [newTypeName, setNewTypeName] = useState('')
   const [format, setFormat]     = useState('html')
   const [devices, setDevices]   = useState(vehicles.map(v => v.vehicle_id))
   const [speedLimit, setSpeedLimit] = useState('')
   const [stops, setStops]       = useState('all')
   const [metas, setMetas]       = useState('none')
   const [skipBlank, setSkipBlank] = useState(false)
+  const [columns, setColumns]   = useState(DEFAULT_COLUMNS)
 
   const [emailOn, setEmailOn]   = useState(false)
   const [emails, setEmails]     = useState('')
@@ -576,16 +631,34 @@ function ReportModal({ vehicles, onClose, onSave }) {
   const deviceImeis = devices.map(id => vehicles.find(v => v.vehicle_id === id)?.imei).filter(Boolean)
   const canSave = title.trim() && from && to && devices.length > 0
 
+  const typeLabel = TYPE_LABEL[type] || customTypes.find(t => t.key === type)?.label || type
+
+  const addCustomType = () => {
+    const name = newTypeName.trim()
+    if (!name) return
+    const key = slugifyType(name)
+    const next = [...customTypes, { key, label: name }]
+    setCustomTypes(next)
+    saveCustomTypes(next)
+    setType(key)
+    setNewTypeName('')
+    setAddingType(false)
+  }
+
+  const toggleColumn = key => setColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
+  const availableColumns = COLUMN_DEFS.filter(c => c.key !== 'overLimit' || Number(speedLimit) > 0)
+
   const save = () => {
     if (!canSave) return
     onSave({
       id: Date.now(),
       title: title.trim(),
-      type, format,
+      type, typeLabel, format,
       devices, deviceCount: devices.length,
       from, to,
       speedLimit: speedLimit === '' ? 0 : Number(speedLimit),
       stops, metas, skipBlank,
+      columns: availableColumns.map(c => c.key).filter(k => columns.includes(k)),
       schedule: emailOn ? { freq, time, weekday, monthday, emails: emails.split(',').map(s => s.trim()).filter(Boolean) } : null,
       createdAt: new Date().toISOString(),
     })
@@ -614,10 +687,22 @@ function ReportModal({ vehicles, onClose, onSave }) {
           <div style={{ display:'flex', gap:14 }}>
             <div style={{ flex:1 }}>
               <label style={fieldLabel}>Type</label>
-              <select value={type} onChange={e => setType(e.target.value)} style={selectStyle}>
-                <option value="general">General information</option>
-                <option value="route">Route / Trips</option>
-              </select>
+              {!addingType ? (
+                <select value={type} onChange={e => e.target.value === '__new__' ? setAddingType(true) : setType(e.target.value)} style={selectStyle}>
+                  <option value="general">General information</option>
+                  <option value="route">Route / Trips</option>
+                  {customTypes.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+                  <option value="__new__">+ Create new type…</option>
+                </select>
+              ) : (
+                <div style={{ display:'flex', gap:6 }}>
+                  <input autoFocus value={newTypeName} onChange={e => setNewTypeName(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') addCustomType(); if (e.key === 'Escape') setAddingType(false) }}
+                    placeholder="New type name…" style={inputStyle}/>
+                  <button type="button" onClick={addCustomType} style={{ ...selectStyle, width:'auto', padding:'9px 12px', color:C.accent }}>Add</button>
+                  <button type="button" onClick={() => { setAddingType(false); setNewTypeName('') }} style={{ ...selectStyle, width:'auto', padding:'9px 10px', color:C.muted }}><X size={13}/></button>
+                </div>
+              )}
             </div>
             <div style={{ flex:1 }}>
               <label style={fieldLabel}>Format</label>
@@ -661,6 +746,18 @@ function ReportModal({ vehicles, onClose, onSave }) {
               <input type="checkbox" checked={skipBlank} onChange={e => setSkipBlank(e.target.checked)} />
               <span style={{ fontSize:12.5, color:C.navy, fontWeight:600 }}>Skip blank results</span>
             </label>
+          </div>
+
+          <div>
+            <label style={fieldLabel}>Columns to export</label>
+            <div style={{ display:'flex', flexWrap:'wrap', gap:10, border:BORDER, borderRadius:8, padding:'10px 12px' }}>
+              {availableColumns.map(c => (
+                <label key={c.key} style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer' }}>
+                  <input type="checkbox" checked={columns.includes(c.key)} onChange={() => toggleColumn(c.key)} />
+                  <span style={{ fontSize:12, color:C.navy, fontWeight:600 }}>{c.label}</span>
+                </label>
+              ))}
+            </div>
           </div>
 
           <div style={{ border:BORDER, borderRadius:10, padding:'14px 16px' }}>
@@ -741,19 +838,33 @@ async function buildReportRows(report, vehicles) {
 
   const kept = report.skipBlank ? perVehicle.filter(r => r.trips.length > 0 || r.distanceKm > 0) : perVehicle
 
-  const headers = ['Vehicle','Plate','Trips','Total Distance (km)','Duration (hh:mm)','Avg Speed (km/h)','Max Speed (km/h)']
-  if (report.speedLimit > 0) headers.push(`Over ${report.speedLimit} km/h (events)`)
-
-  const rows = kept.map(r => {
+  // Build every possible column, then project onto only the ones this
+  // report was saved to export (older saved reports have no `columns`
+  // field at all, so they fall back to exporting everything available).
+  const cellFor = (r, key) => {
     const h = Math.floor(r.durationMs / 3600000), m = Math.round((r.durationMs % 3600000) / 60000)
-    const row = [
-      r.vehicle.name, r.vehicle.plate || '—', r.trips.length,
-      r.distanceKm.toFixed(1), `${h}h ${String(m).padStart(2,'0')}m`,
-      r.avgSpeed.toFixed(1), r.maxSpeed.toFixed(1),
-    ]
-    if (report.speedLimit > 0) row.push(r.overLimit)
-    return row
-  })
+    switch (key) {
+      case 'vehicle':   return r.vehicle.name
+      case 'plate':     return r.vehicle.plate || '—'
+      case 'trips':     return r.trips.length
+      case 'distance':  return r.distanceKm.toFixed(1)
+      case 'duration':  return `${h}h ${String(m).padStart(2,'0')}m`
+      case 'avgSpeed':  return r.avgSpeed.toFixed(1)
+      case 'maxSpeed':  return r.maxSpeed.toFixed(1)
+      case 'overLimit': return r.overLimit
+      default:          return ''
+    }
+  }
+  const colLabel = { vehicle:'Vehicle', plate:'Plate', trips:'Trips', distance:'Total Distance (km)',
+    duration:'Duration (hh:mm)', avgSpeed:'Avg Speed (km/h)', maxSpeed:'Max Speed (km/h)',
+    overLimit: `Over ${report.speedLimit} km/h (events)` }
+
+  let activeColumns = (report.columns && report.columns.length ? report.columns : COLUMN_DEFS.map(c => c.key))
+    .filter(k => k !== 'overLimit' || report.speedLimit > 0)
+  if (!activeColumns.length) activeColumns = ['vehicle']
+
+  const headers = activeColumns.map(k => colLabel[k])
+  const rows = kept.map(r => activeColumns.map(k => cellFor(r, k)))
 
   return { headers, rows, perVehicle: kept }
 }
@@ -827,7 +938,7 @@ function ReportViewer({ report, vehicles, onClose }) {
   const download = () => {
     if (!data) return
     const filename = report.title.replace(/[^\w.-]+/g, '_')
-    const subtitle = `${TYPE_LABEL[report.type]} · ${report.from} → ${report.to}`
+    const subtitle = `${report.typeLabel || TYPE_LABEL[report.type] || report.type} · ${report.from} → ${report.to}`
     if (report.format === 'xlsx') downloadXLSX(`${filename}.xlsx`, data.rows, data.headers, report.title, report.title)
     else if (report.format === 'pdf') downloadPDF(`${filename}.pdf`, report.title, data.headers, data.rows, subtitle)
     else downloadHTML(`${filename}.html`, report.title, data.headers, data.rows)
@@ -840,7 +951,7 @@ function ReportViewer({ report, vehicles, onClose }) {
         <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'16px 20px', borderBottom:BORDER, flexShrink:0 }}>
           <div>
             <div style={{ fontSize:15.5, fontWeight:800, color:C.navy }}>{report.title}</div>
-            <div style={{ fontSize:11.5, color:C.muted }}>{TYPE_LABEL[report.type]} · {report.from} → {report.to}</div>
+            <div style={{ fontSize:11.5, color:C.muted }}>{report.typeLabel || TYPE_LABEL[report.type] || report.type} · {report.from} → {report.to}</div>
           </div>
           <div style={{ display:'flex', gap:8 }}>
             <Btn onClick={download} disabled={!data}><Download size={13}/> Download ({FORMAT_LABEL[report.format]})</Btn>
@@ -917,7 +1028,7 @@ export default function Reports() {
     try {
       const data = await buildReportRows(report, vehicles)
       const filename = report.title.replace(/[^\w.-]+/g, '_')
-      const subtitle = `${TYPE_LABEL[report.type]} · ${report.from} → ${report.to}`
+      const subtitle = `${report.typeLabel || TYPE_LABEL[report.type] || report.type} · ${report.from} → ${report.to}`
       if (report.format === 'xlsx') await downloadXLSX(`${filename}.xlsx`, data.rows, data.headers, report.title, report.title)
       else if (report.format === 'pdf') await downloadPDF(`${filename}.pdf`, report.title, data.headers, data.rows, subtitle)
       else downloadHTML(`${filename}.html`, report.title, data.headers, data.rows)
@@ -930,6 +1041,13 @@ export default function Reports() {
     .filter(r => (tab === 'scheduled') === !!r.schedule)
     .filter(r => !search || r.title.toLowerCase().includes(search.toLowerCase()))
     .filter(r => !typeFilter || r.type === typeFilter)
+
+  // Type filter options: the two built-ins plus any custom types that
+  // actually appear among saved reports (so stale/unused ones don't linger).
+  const typeOptions = [
+    ['general', 'General information'], ['route', 'Route / Trips'],
+    ...[...new Map(reports.filter(r => r.type?.startsWith('custom:')).map(r => [r.type, r.typeLabel || r.type])).entries()],
+  ]
 
   const deviceSummary = r => {
     if (r.deviceCount === vehicles.length) return 'All devices'
@@ -978,8 +1096,7 @@ export default function Reports() {
           </div>
           <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} style={{ ...selectStyle, width:200 }}>
             <option value="">Select type...</option>
-            <option value="general">General information</option>
-            <option value="route">Route / Trips</option>
+            {typeOptions.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
           </select>
         </div>
 
@@ -1002,7 +1119,7 @@ export default function Reports() {
                     <span style={{ cursor: r.schedule ? 'default' : 'pointer', textDecoration: r.schedule ? 'none' : 'underline', textDecorationColor:C.accentB }}
                       onClick={() => !r.schedule && setViewing(r)}>{r.title}</span>
                   </td>
-                  <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{TYPE_LABEL[r.type]}</td>
+                  <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{r.typeLabel || TYPE_LABEL[r.type] || r.type}</td>
                   <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{FORMAT_LABEL[r.format]}</td>
                   <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{deviceSummary(r)}</td>
                   <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{tab === 'scheduled' ? scheduleSummary(r) : '—'}</td>
