@@ -285,8 +285,6 @@ const COLUMN_DEFS = [
   { key: 'vehicle',      label: 'Device' },
   { key: 'plate',        label: 'Plate' },
   { key: 'trips',        label: 'Trips' },
-  { key: 'routeStart',   label: 'Route start' },
-  { key: 'routeEnd',     label: 'Route end' },
   { key: 'distance',     label: 'Route length (km)' },
   { key: 'duration',     label: 'Move duration' },
   { key: 'stopDuration', label: 'Stop duration' },
@@ -312,6 +310,9 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
   const [hover,   setHover]   = useState(null)
   const [pos,     setPos]     = useState({ top:0, left:0 })
   const [availableDays, setAvailableDays] = useState(new Set())
+  const [hoverPill, setHoverPill] = useState(null)
+  const [hoverNav,  setHoverNav]  = useState(null)
+  const [hoverClose, setHoverClose] = useState(false)
   const btnRef  = useRef(null)
   const popRef  = useRef(null)
 
@@ -418,9 +419,11 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
                   <span style={{
                     display:'flex', alignItems:'center', justifyContent:'center', width:28, height:28, borderRadius:'50%',
                     background: (isStart || isEnd) ? C.accent : 'transparent',
-                    color: isFuture ? '#CBD5E1' : (isStart || isEnd) ? 'white' : C.navy,
+                    color: isFuture ? C.faint : (isStart || isEnd) ? 'white' : C.navy,
                     fontWeight: (isStart || isEnd || isToday) ? 700 : 400, fontSize:13,
+                    boxShadow: (isStart || isEnd) ? `0 2px 8px ${C.accent}40` : 'none',
                     border: isToday && !isStart && !isEnd ? `1.5px solid ${C.accent}` : 'none',
+                    transition:'background .1s',
                   }}>{d}</span>
                   <span style={{ width:6, height:6, borderRadius:'50%', background: hasData ? ((isStart || isEnd) ? 'white' : C.accent) : 'transparent' }}/>
                 </button>
@@ -438,8 +441,8 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
   return (
     <div style={{ position:'relative' }}>
       <button ref={btnRef} onClick={() => open ? setOpen(false) : openPicker()} type="button"
-        style={{ display:'flex', alignItems:'center', gap:8, width:'100%', padding:'9px 11px', border:BORDER, borderRadius:8, background:'white', cursor:'pointer', fontSize:12.5, color:C.navy, fontWeight:600 }}>
-        <Calendar size={13} color={C.muted}/>
+        style={{ display:'flex', alignItems:'center', gap:8, width:'100%', padding:'9px 11px', border: open ? `1.5px solid ${C.accent}` : BORDER, borderRadius:8, background:'white', cursor:'pointer', fontSize:12.5, color:C.navy, fontWeight:600, transition:'border-color .12s' }}>
+        <Calendar size={13} color={open ? C.accent : C.muted}/>
         <span style={{ flex:1, textAlign:'left' }}>{from || '—'} <span style={{ color:C.faint, fontWeight:400 }}>→</span> {to || '—'}</span>
         {(from || to) && (
           <span onClick={e => { e.stopPropagation(); onChange('', '') }} style={{ color:C.faint, display:'flex' }}><X size={13}/></span>
@@ -448,7 +451,16 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
       {open && createPortal(
         <div ref={popRef} onMouseLeave={() => setHover(null)}
-          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:16, boxShadow:'0 16px 48px rgba(15,23,42,.22)', zIndex:10050, padding:'18px 20px 16px', width:420, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
+          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:18, border:`1px solid ${C.border}`, boxShadow:'0 20px 56px rgba(15,23,42,.22), 0 2px 8px rgba(15,23,42,.06)', zIndex:10050, padding:'18px 20px 16px', width:420, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
+
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:14 }}>
+            <div style={{ fontSize:14, fontWeight:800, color:C.navy }}>Select date range</div>
+            <button type="button" onClick={() => setOpen(false)}
+              onMouseEnter={() => setHoverClose(true)} onMouseLeave={() => setHoverClose(false)}
+              style={{ width:26, height:26, border:'none', background: hoverClose ? C.bg : 'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, borderRadius:8, transition:'background .12s' }}>
+              <X size={14}/>
+            </button>
+          </div>
 
           <div style={{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap' }}>
             {(() => {
@@ -465,20 +477,35 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
                 ['This month', [fmtDate(monthStart), d(0)]],
                 ['Last month', [fmtDate(lastMonthStart), fmtDate(lastMonthEnd)]],
               ]
-            })().map(([label, [f, t]]) => (
-              <button key={label} type="button" onClick={() => preset(f, t)}
-                style={{ padding:'6px 10px', borderRadius:20, border:BORDER, background:C.bg, color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>
-                {label}
-              </button>
-            ))}
+            })().map(([label, [f, t]]) => {
+              const active = pendingFrom === f && pendingTo === t
+              const hovered = hoverPill === label
+              return (
+                <button key={label} type="button" onClick={() => preset(f, t)}
+                  onMouseEnter={() => setHoverPill(label)} onMouseLeave={() => setHoverPill(null)}
+                  style={{
+                    padding:'6px 11px', borderRadius:20,
+                    border: active ? `1px solid ${C.accentB}` : BORDER,
+                    background: active ? C.accentL : (hovered ? C.bg : 'white'),
+                    color: active ? C.accent : C.muted,
+                    fontSize:11, fontWeight:600, cursor:'pointer', transition:'background .12s, border-color .12s',
+                  }}>
+                  {label}
+                </button>
+              )
+            })}
           </div>
 
           <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:4 }}>
-            <button type="button" onClick={() => shiftMonths(-1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
+            <button type="button" onClick={() => shiftMonths(-1)}
+              onMouseEnter={() => setHoverNav('prev')} onMouseLeave={() => setHoverNav(null)}
+              style={{ width:26, height:26, border:'none', background: hoverNav === 'prev' ? C.bg : 'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color: hoverNav === 'prev' ? C.navy : C.faint, borderRadius:8, transition:'background .12s, color .12s' }}>
               <ChevronLeft size={16}/>
             </button>
-            <div style={{ fontSize:11.5, color:C.faint }}>{pendingFrom && !pendingTo ? 'Pick an end date' : pendingFrom && pendingTo ? daysBetween(pendingFrom, pendingTo) + ' days' : 'Pick a start date'}</div>
-            <button type="button" onClick={() => shiftMonths(1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
+            <div style={{ fontSize:11.5, fontWeight:600, color:C.faint }}>{pendingFrom && !pendingTo ? 'Pick an end date' : pendingFrom && pendingTo ? daysBetween(pendingFrom, pendingTo) + ' days' : 'Pick a start date'}</div>
+            <button type="button" onClick={() => shiftMonths(1)}
+              onMouseEnter={() => setHoverNav('next')} onMouseLeave={() => setHoverNav(null)}
+              style={{ width:26, height:26, border:'none', background: hoverNav === 'next' ? C.bg : 'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color: hoverNav === 'next' ? C.navy : C.faint, borderRadius:8, transition:'background .12s, color .12s' }}>
               <ChevronRight size={16}/>
             </button>
           </div>
@@ -489,7 +516,7 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
           </div>
 
           <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginTop:14, paddingTop:14, borderTop:BORDER }}>
-            <button type="button" onClick={() => setOpen(false)} style={{ border:'none', background:'none', color:C.muted, fontSize:12.5, fontWeight:600, cursor:'pointer' }}>Close</button>
+            <button type="button" onClick={() => setOpen(false)} style={{ padding:'8px 16px', borderRadius:9, border:BORDER, background:'white', color:C.navy, fontWeight:700, fontSize:12.5, cursor:'pointer' }}>Close</button>
           </div>
         </div>,
         document.body
@@ -881,8 +908,6 @@ async function buildReportRows(report, vehicles) {
       case 'vehicle':      return r.vehicle.name
       case 'plate':        return r.vehicle.plate || '—'
       case 'trips':        return r.trips.length
-      case 'routeStart':   return fmtDateTime(r.routeStartTs)
-      case 'routeEnd':     return fmtDateTime(r.routeEndTs)
       case 'distance':     return r.distanceKm.toFixed(1)
       case 'duration':     return fmtDur(r.durationMs)
       case 'stopDuration': return fmtDur(r.stopDurationMs)
