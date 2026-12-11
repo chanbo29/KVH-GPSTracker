@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import ExcelJS     from 'exceljs'
+import jsPDF        from 'jspdf'
+import autoTable    from 'jspdf-autotable'
 import { useApi }  from '../hooks/useApi.js'
 import { api }     from '../api/client.js'
 import { C } from '../constants/colors.js'
@@ -67,19 +69,49 @@ function computeTrips(logs) {
   return trips
 }
 
-async function downloadXLSX(filename, rows, headers, sheetName = 'Report') {
+// The KVH logo (frontend/public/kvh-logo.png) is fetched once and reused
+// for every Excel/PDF export's branded header — cached so repeat exports
+// in the same session don't re-fetch it.
+let _logoPromise = null
+function loadLogo() {
+  if (!_logoPromise) _logoPromise = fetch('/kvh-logo.png').then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null)
+  return _logoPromise
+}
+function bufToBase64(buf) {
+  let binary = ''
+  const bytes = new Uint8Array(buf)
+  for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i])
+  return btoa(binary)
+}
+
+async function downloadXLSX(filename, rows, headers, sheetName = 'Report', title = '') {
   const wb = new ExcelJS.Workbook()
-  const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', ySplit: 1 }] })
+  const ws = wb.addWorksheet(sheetName)
+  const logoBuf = await loadLogo()
 
-  ws.columns = headers.map((h, i) => ({
-    header: h,
-    key: `c${i}`,
-    width: Math.max(h.length, ...rows.map(r => String(r[i] ?? '').length)) + 4,
-  }))
+  let headerRowIdx = 1
+  if (logoBuf) {
+    const imgId = wb.addImage({ buffer: logoBuf, extension: 'png' })
+    ws.addImage(imgId, { tl: { col: 0.15, row: 0.15 }, ext: { width: 128, height: 32 } })
+    ws.mergeCells(1, 3, 1, Math.max(headers.length, 3))
+    const titleCell = ws.getCell(1, 3)
+    titleCell.value = title || sheetName
+    titleCell.font = { bold: true, size: 14, color: { argb: 'FF1D4ED8' } }
+    titleCell.alignment = { vertical: 'middle' }
+    ws.getRow(1).height = 34
+    headerRowIdx = 3 // row 2 left blank as a spacer under the logo
+  }
 
+  headers.forEach((h, i) => { ws.getCell(headerRowIdx, i + 1).value = h })
   // Write every value as text so date-like strings (e.g. '2026-12-06')
   // are never auto-parsed/reformatted by Excel.
-  rows.forEach(r => ws.addRow(r.map(v => (v == null ? '' : String(v)))))
+  rows.forEach((row, ri) => {
+    row.forEach((v, ci) => { ws.getCell(headerRowIdx + 1 + ri, ci + 1).value = v == null ? '' : String(v) })
+  })
+  headers.forEach((h, i) => {
+    ws.getColumn(i + 1).width = Math.max(h.length, ...rows.map(r => String(r[i] ?? '').length)) + 4
+  })
+  ws.views = [{ state: 'frozen', ySplit: headerRowIdx }]
 
   const thinBorder = {
     top:    { style: 'thin', color: { argb: 'FFD0D7E2' } },
@@ -88,8 +120,8 @@ async function downloadXLSX(filename, rows, headers, sheetName = 'Report') {
     right:  { style: 'thin', color: { argb: 'FFD0D7E2' } },
   }
 
-  const headerRow = ws.getRow(1)
-  headerRow.eachCell(cell => {
+  const headerRow = ws.getRow(headerRowIdx)
+  headerRow.eachCell({ includeEmpty: false }, cell => {
     cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1D4ED8' } }
     cell.alignment = { vertical: 'middle', horizontal: 'center' }
@@ -97,20 +129,20 @@ async function downloadXLSX(filename, rows, headers, sheetName = 'Report') {
   })
   headerRow.height = 20
 
-  ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-    if (rowNumber === 1) return
+  for (let rowNumber = headerRowIdx + 1; rowNumber <= headerRowIdx + rows.length; rowNumber++) {
+    const row = ws.getRow(rowNumber)
     row.eachCell({ includeEmpty: true }, cell => {
       cell.border = thinBorder
       cell.alignment = { vertical: 'middle' }
     })
-    if (rowNumber % 2 === 0) {
+    if ((rowNumber - headerRowIdx) % 2 === 0) {
       row.eachCell({ includeEmpty: true }, cell => {
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F6FB' } }
       })
     }
-  })
+  }
 
-  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: headers.length } }
+  ws.autoFilter = { from: { row: headerRowIdx, column: 1 }, to: { row: headerRowIdx, column: headers.length } }
 
   const buf = await wb.xlsx.writeBuffer()
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
@@ -119,6 +151,41 @@ async function downloadXLSX(filename, rows, headers, sheetName = 'Report') {
   a.href = url; a.download = filename
   document.body.appendChild(a); a.click(); a.remove()
   URL.revokeObjectURL(url)
+}
+
+// Branded PDF export — KVH logo + title/subtitle header, then a styled table.
+async function downloadPDF(filename, title, headers, rows, subtitle = '') {
+  const landscape = headers.length > 6
+  const doc = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'pt' })
+  const logoBuf = await loadLogo()
+  let textX = 40
+
+  if (logoBuf) {
+    const dataUrl = 'data:image/png;base64,' + bufToBase64(logoBuf)
+    doc.addImage(dataUrl, 'PNG', 40, 22, 112, 28) // kvh-logo.png is ~4:1
+    textX = 166
+  }
+
+  doc.setFontSize(16)
+  doc.setTextColor(29, 78, 216)
+  doc.text(title, textX, 40)
+  if (subtitle) {
+    doc.setFontSize(9.5)
+    doc.setTextColor(100, 116, 139)
+    doc.text(subtitle, textX, 56)
+  }
+
+  autoTable(doc, {
+    startY: 72,
+    head: [headers],
+    body: rows,
+    styles: { fontSize: 9, cellPadding: 5, textColor: [15, 23, 42] },
+    headStyles: { fillColor: [29, 78, 216], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [243, 246, 251] },
+    margin: { left: 40, right: 40 },
+  })
+
+  doc.save(filename)
 }
 
 function downloadHTML(filename, title, headers, rows) {
@@ -189,7 +256,7 @@ function saveReports(list) {
 }
 
 const TYPE_LABEL   = { general: 'General information', route: 'Route / Trips' }
-const FORMAT_LABEL = { html: 'HTML', xlsx: 'Excel' }
+const FORMAT_LABEL = { html: 'HTML', xlsx: 'Excel', pdf: 'PDF' }
 
 // Trip.com-style range calendar: two months shown side by side, pick a
 // start then an end date, with the nights between them washed in a
@@ -209,8 +276,11 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
   const openPicker = () => {
     const r = btnRef.current.getBoundingClientRect()
+    // Keep the 420px-wide, ~520px-tall popover fully on screen even when
+    // the trigger sits near the right edge or bottom of a small window.
     const left = Math.min(r.left, window.innerWidth - 436)
-    setPos({ top: r.bottom + 8, left: Math.max(8, left) })
+    const top  = Math.min(r.bottom + 8, window.innerHeight - 520)
+    setPos({ top: Math.max(8, top), left: Math.max(8, left) })
     setOpen(true)
   }
 
@@ -406,12 +476,21 @@ function DevicePicker({ vehicles, value, onChange }) {
 
   const openPicker = () => {
     const r = btnRef.current.getBoundingClientRect()
-    setPos({ top: r.bottom + 6, left: r.left, width: Math.max(r.width, 280) })
+    const top = Math.min(r.bottom + 6, window.innerHeight - 340)
+    setPos({ top: Math.max(8, top), left: r.left, width: Math.max(r.width, 280) })
     setOpen(true)
   }
 
   const filtered = vehicles.filter(v => !search || v.name?.toLowerCase().includes(search.toLowerCase()) || v.plate?.toLowerCase().includes(search.toLowerCase()))
   const toggle = id => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id])
+
+  // Vehicle "type" in this fleet is its group/folder — offer a quick way
+  // to select every device in one group instead of ticking them one by one.
+  const groups = [...new Set(vehicles.map(v => v.group || 'Ungrouped'))].sort()
+  const selectGroup = g => {
+    const ids = vehicles.filter(v => (v.group || 'Ungrouped') === g).map(v => v.vehicle_id)
+    onChange([...new Set([...value, ...ids])])
+  }
 
   const label = value.length === 0 ? 'Select devices…'
     : value.length === vehicles.length ? `All devices (${vehicles.length})`
@@ -437,6 +516,16 @@ function DevicePicker({ vehicles, value, onChange }) {
             <span onClick={() => onChange(vehicles.map(v => v.vehicle_id))} style={{ color:C.accent, fontSize:11, fontWeight:600, cursor:'pointer' }}>Select all</span>
             <span onClick={() => onChange([])} style={{ color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>Clear</span>
           </div>
+          {groups.length > 1 && (
+            <div style={{ display:'flex', flexWrap:'wrap', gap:6, marginBottom:8 }}>
+              {groups.map(g => (
+                <span key={g} onClick={() => selectGroup(g)}
+                  style={{ padding:'3px 9px', borderRadius:12, background:C.accentL, color:C.accent, fontSize:10.5, fontWeight:700, cursor:'pointer' }}>
+                  + {g}
+                </span>
+              ))}
+            </div>
+          )}
           <div style={{ overflowY:'auto' }}>
             {filtered.length === 0 && <div style={{ fontSize:12, color:C.faint, padding:'8px 4px' }}>No devices found</div>}
             {filtered.map(v => (
@@ -505,7 +594,7 @@ function ReportModal({ vehicles, onClose, onSave }) {
   return createPortal(
     <div style={{ position:'fixed', inset:0, background:'rgba(15,23,42,.45)', zIndex:10000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div style={{ background:'white', borderRadius:16, width:560, maxHeight:'92vh', overflowY:'auto', boxShadow:'0 24px 64px rgba(15,23,42,.35)' }}>
+      <div style={{ background:'white', borderRadius:16, width:720, maxWidth:'95vw', maxHeight:'94vh', overflowY:'auto', boxShadow:'0 24px 64px rgba(15,23,42,.35)' }}>
         <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'18px 22px', borderBottom:BORDER, position:'sticky', top:0, background:'white', borderRadius:'16px 16px 0 0' }}>
           <div style={{ fontSize:16, fontWeight:800, color:C.navy }}>Report</div>
           <button onClick={onClose} style={{ border:'none', background:'none', cursor:'pointer', color:C.muted, display:'flex' }}><X size={18}/></button>
@@ -535,6 +624,7 @@ function ReportModal({ vehicles, onClose, onSave }) {
               <select value={format} onChange={e => setFormat(e.target.value)} style={selectStyle}>
                 <option value="html">HTML</option>
                 <option value="xlsx">Excel (XLSX)</option>
+                <option value="pdf">PDF</option>
               </select>
             </div>
           </div>
@@ -737,7 +827,9 @@ function ReportViewer({ report, vehicles, onClose }) {
   const download = () => {
     if (!data) return
     const filename = report.title.replace(/[^\w.-]+/g, '_')
-    if (report.format === 'xlsx') downloadXLSX(`${filename}.xlsx`, data.rows, data.headers, report.title)
+    const subtitle = `${TYPE_LABEL[report.type]} · ${report.from} → ${report.to}`
+    if (report.format === 'xlsx') downloadXLSX(`${filename}.xlsx`, data.rows, data.headers, report.title, report.title)
+    else if (report.format === 'pdf') downloadPDF(`${filename}.pdf`, report.title, data.headers, data.rows, subtitle)
     else downloadHTML(`${filename}.html`, report.title, data.headers, data.rows)
   }
 
@@ -825,7 +917,9 @@ export default function Reports() {
     try {
       const data = await buildReportRows(report, vehicles)
       const filename = report.title.replace(/[^\w.-]+/g, '_')
-      if (report.format === 'xlsx') await downloadXLSX(`${filename}.xlsx`, data.rows, data.headers, report.title)
+      const subtitle = `${TYPE_LABEL[report.type]} · ${report.from} → ${report.to}`
+      if (report.format === 'xlsx') await downloadXLSX(`${filename}.xlsx`, data.rows, data.headers, report.title, report.title)
+      else if (report.format === 'pdf') await downloadPDF(`${filename}.pdf`, report.title, data.headers, data.rows, subtitle)
       else downloadHTML(`${filename}.html`, report.title, data.headers, data.rows)
     } finally {
       setGenerating(null)
