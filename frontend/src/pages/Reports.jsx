@@ -282,14 +282,14 @@ const COLUMN_DEFS = [
   { key: 'routeStart',   label: 'Route start' },
   { key: 'routeEnd',     label: 'Route end' },
   { key: 'distance',     label: 'Route length (km)' },
-  { key: 'duration',     label: 'Move duration (hh:mm)' },
-  { key: 'stopDuration', label: 'Stop duration (hh:mm)' },
+  { key: 'duration',     label: 'Move duration' },
+  { key: 'stopDuration', label: 'Stop duration' },
   { key: 'maxSpeed',     label: 'Top speed (km/h)' },
   { key: 'avgSpeed',     label: 'Average speed (km/h)' },
   { key: 'overLimit',    label: 'Overspeed count' }, // only offered when a speed limit is set
-  { key: 'engineHours',  label: 'Engine hours (hh:mm)' },
-  { key: 'engineWork',   label: 'Engine work (hh:mm)' },
-  { key: 'engineIdle',   label: 'Engine idle (hh:mm)' },
+  { key: 'engineHours',  label: 'Engine hours' },
+  { key: 'engineWork',   label: 'Engine work' },
+  { key: 'engineIdle',   label: 'Engine idle' },
 ]
 const DEFAULT_COLUMNS = COLUMN_DEFS.map(c => c.key).filter(k => k !== 'overLimit')
 
