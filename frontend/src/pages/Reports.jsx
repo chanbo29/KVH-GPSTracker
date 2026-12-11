@@ -841,11 +841,20 @@ async function buildReportRows(report, vehicles) {
     const overLimit = report.speedLimit > 0 ? speeds.filter(s => s > report.speedLimit).length : null
     const routeStartTs = logs.length ? new Date(logs[0].timestamp) : null
     const routeEndTs   = logs.length ? new Date(logs[logs.length - 1].timestamp) : null
-    // GPS logs carry no ignition/engine signal, so "engine" figures are
-    // approximated from movement: time span with motion counts as engine
-    // work, the rest of the tracked span counts as idle.
-    const spanMs = routeStartTs && routeEndTs ? (routeEndTs - routeStartTs) : 0
-    const stopDurationMs = Math.max(0, spanMs - durationMs)
+    // GPS logs carry no ignition/engine signal, so "stop/idle" time is
+    // approximated from the gaps between trips — but only short gaps
+    // (under MAX_IDLE_GAP_MS) count as the vehicle sitting with the engine
+    // idling. A gap longer than that (parked overnight, parked for days
+    // between trips) is treated as the engine being off, not idling, or
+    // this would otherwise add up to hundreds of hours over a multi-day
+    // report purely from calendar time the vehicle was simply parked.
+    const MAX_IDLE_GAP_MS = 2 * 3600000 // 2 hours
+    let stopDurationMs = 0
+    for (let i = 1; i < trips.length; i++) {
+      const gap = trips[i].start - trips[i - 1].end
+      if (gap > 0 && gap <= MAX_IDLE_GAP_MS) stopDurationMs += gap
+    }
+    const spanMs = durationMs + stopDurationMs
     return { vehicle: v, trips, distanceKm, durationMs, maxSpeed, avgSpeed, overLimit, routeStartTs, routeEndTs, spanMs, stopDurationMs }
   }))
 
