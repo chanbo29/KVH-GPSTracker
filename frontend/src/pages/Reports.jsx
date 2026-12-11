@@ -1045,6 +1045,7 @@ export default function Reports() {
   const [openMenu, setOpenMenu]     = useState(null)
   const [menuPos, setMenuPos]       = useState({ top:0, left:0 })
   const [generating, setGenerating] = useState(null)
+  const [confirmDelete, setConfirmDelete] = useState(null)
 
   const openRowMenu = (e, id) => {
     if (openMenu === id) { setOpenMenu(null); return }
@@ -1218,7 +1219,7 @@ export default function Reports() {
                 style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.navy, textAlign:'left' }}>
                 <Play size={13}/> {r.schedule ? 'Run now' : 'Download'}
               </button>
-              <button onClick={() => { setOpenMenu(null); removeReport(r.id) }}
+              <button onClick={() => { setOpenMenu(null); setConfirmDelete(r) }}
                 style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.red, textAlign:'left' }}>
                 <Trash2 size={13}/> Delete
               </button>
@@ -1227,6 +1228,35 @@ export default function Reports() {
           document.body
         )
       })()}
+
+      {confirmDelete && createPortal(
+        <div style={{ position:'fixed', inset:0, background:'rgba(15,23,42,.45)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:10060 }}
+          onClick={() => setConfirmDelete(null)}>
+          <div onClick={e => e.stopPropagation()}
+            style={{ background:'white', borderRadius:14, padding:24, width:360, maxWidth:'90vw', boxShadow:'0 20px 56px rgba(15,23,42,.3)' }}>
+            <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:10 }}>
+              <div style={{ width:36, height:36, borderRadius:999, background:'#FEE2E2', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                <Trash2 size={17} color={C.red}/>
+              </div>
+              <div style={{ fontSize:15, fontWeight:800, color:C.navy }}>Delete report?</div>
+            </div>
+            <div style={{ fontSize:13, color:C.muted, lineHeight:1.5, marginBottom:20 }}>
+              "{confirmDelete.title}" will be permanently removed. This can't be undone.
+            </div>
+            <div style={{ display:'flex', justifyContent:'flex-end', gap:10 }}>
+              <button onClick={() => setConfirmDelete(null)}
+                style={{ padding:'9px 18px', borderRadius:9, border:BORDER, background:'white', color:C.navy, fontWeight:700, fontSize:12.5, cursor:'pointer' }}>
+                Cancel
+              </button>
+              <button onClick={() => { removeReport(confirmDelete.id); setConfirmDelete(null) }}
+                style={{ padding:'9px 18px', borderRadius:9, border:'none', background:C.red, color:'white', fontWeight:700, fontSize:12.5, cursor:'pointer' }}>
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   )
 }
