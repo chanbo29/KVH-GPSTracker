@@ -1009,7 +1009,18 @@ export default function Reports() {
   const [showModal, setShowModal]   = useState(false)
   const [viewing, setViewing]       = useState(null)
   const [openMenu, setOpenMenu]     = useState(null)
+  const [menuPos, setMenuPos]       = useState({ top:0, left:0 })
   const [generating, setGenerating] = useState(null)
+
+  const openRowMenu = (e, id) => {
+    if (openMenu === id) { setOpenMenu(null); return }
+    const r = e.currentTarget.getBoundingClientRect()
+    const menuW = 170, menuH = 140
+    const left = Math.min(r.right - menuW, window.innerWidth - menuW - 8)
+    const top  = Math.min(r.bottom + 4, window.innerHeight - menuH - 8)
+    setMenuPos({ top: Math.max(8, top), left: Math.max(8, left) })
+    setOpenMenu(id)
+  }
 
   const persist = list => { setReports(list); saveReports(list) }
 
@@ -1065,7 +1076,7 @@ export default function Reports() {
 
   return (
     <div style={{ width:'100%', height:'100%', overflow:'auto', background:C.bg, fontFamily:"'Inter','Kantumruy Pro',system-ui,-apple-system,sans-serif" }}>
-      <div style={{ maxWidth:1100, margin:'0 auto', padding:'28px 24px 60px' }}>
+      <div style={{ width:'100%', padding:'28px 32px 60px' }}>
 
         <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:18 }}>
           <div>
@@ -1125,29 +1136,10 @@ export default function Reports() {
                   <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{tab === 'scheduled' ? scheduleSummary(r) : '—'}</td>
                   <td style={{ padding:'12px 16px', textAlign:'right', position:'relative' }}>
                     {generating === r.id ? <Spinner size={14}/> : (
-                      <button onClick={() => setOpenMenu(openMenu === r.id ? null : r.id)}
+                      <button onClick={e => openRowMenu(e, r.id)}
                         style={{ border:'none', background:'none', cursor:'pointer', color:C.muted, display:'inline-flex', padding:6, borderRadius:6 }}>
                         <Settings size={15}/>
                       </button>
-                    )}
-                    {openMenu === r.id && (
-                      <div onMouseLeave={() => setOpenMenu(null)}
-                        style={{ position:'absolute', top:'100%', right:16, background:'white', border:BORDER, borderRadius:10, boxShadow:'0 10px 30px rgba(15,23,42,.18)', zIndex:50, minWidth:160, overflow:'hidden' }}>
-                        {!r.schedule && (
-                          <button onClick={() => { setOpenMenu(null); setViewing(r) }}
-                            style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.navy, textAlign:'left' }}>
-                            <Eye size={13}/> View
-                          </button>
-                        )}
-                        <button onClick={() => runNow(r)}
-                          style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.navy, textAlign:'left' }}>
-                          <Play size={13}/> {r.schedule ? 'Run now' : 'Download'}
-                        </button>
-                        <button onClick={() => { setOpenMenu(null); removeReport(r.id) }}
-                          style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.red, textAlign:'left' }}>
-                          <Trash2 size={13}/> Delete
-                        </button>
-                      </div>
                     )}
                   </td>
                 </tr>
@@ -1159,6 +1151,33 @@ export default function Reports() {
 
       {showModal && <ReportModal vehicles={vehicles} onClose={() => setShowModal(false)} onSave={addReport}/>}
       {viewing   && <ReportViewer report={viewing} vehicles={vehicles} onClose={() => setViewing(null)}/>}
+
+      {openMenu != null && (() => {
+        const r = reports.find(x => x.id === openMenu)
+        if (!r) return null
+        return createPortal(
+          <>
+            <div onClick={() => setOpenMenu(null)} style={{ position:'fixed', inset:0, zIndex:10040 }}/>
+            <div style={{ position:'fixed', top:menuPos.top, left:menuPos.left, background:'white', border:BORDER, borderRadius:10, boxShadow:'0 10px 30px rgba(15,23,42,.18)', zIndex:10050, minWidth:170, overflow:'hidden' }}>
+              {!r.schedule && (
+                <button onClick={() => { setOpenMenu(null); setViewing(r) }}
+                  style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.navy, textAlign:'left' }}>
+                  <Eye size={13}/> View
+                </button>
+              )}
+              <button onClick={() => runNow(r)}
+                style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.navy, textAlign:'left' }}>
+                <Play size={13}/> {r.schedule ? 'Run now' : 'Download'}
+              </button>
+              <button onClick={() => { setOpenMenu(null); removeReport(r.id) }}
+                style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.red, textAlign:'left' }}>
+                <Trash2 size={13}/> Delete
+              </button>
+            </div>
+          </>,
+          document.body
+        )
+      })()}
     </div>
   )
 }
