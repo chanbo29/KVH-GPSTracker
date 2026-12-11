@@ -1056,11 +1056,26 @@ export default function Reports() {
 
   const persist = list => { setReports(list); saveReports(list) }
 
-  const addReport = report => {
+  const addReport = async report => {
     persist([report, ...reports])
     setShowModal(false)
-    if (!report.schedule) { setViewing(report); setTab('generated') }
-    else setTab('scheduled')
+    if (report.schedule) { setTab('scheduled'); return }
+    if (report.format === 'xlsx' || report.format === 'pdf') {
+      setTab('generated')
+      setGenerating(report.id)
+      try {
+        const data = await buildReportRows(report, vehicles)
+        const filename = report.title.replace(/[^\w.-]+/g, '_')
+        const subtitle = `${report.typeLabel || TYPE_LABEL[report.type] || report.type} · ${report.from} → ${report.to}`
+        if (report.format === 'xlsx') await downloadXLSX(`${filename}.xlsx`, data.rows, data.headers, report.title, report.title)
+        else await downloadPDF(`${filename}.pdf`, report.title, data.headers, data.rows, subtitle)
+      } finally {
+        setGenerating(null)
+      }
+    } else {
+      setViewing(report)
+      setTab('generated')
+    }
   }
 
   const removeReport = id => persist(reports.filter(r => r.id !== id))
