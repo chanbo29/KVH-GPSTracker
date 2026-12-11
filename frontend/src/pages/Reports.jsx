@@ -486,14 +486,17 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
   )
 }
 
-/* ── Device picker — same grouped/collapsible checklist as the Live
-   Tracking and old Reports sidebars (group header with a tri-state
-   checkbox, chevron to collapse, vehicles nested underneath) ──────── */
+const DEVICES_PER_PAGE = 10
+
+/* ── Device picker — a bigger "Devices" panel (search, grouped cards,
+   a 2-column checklist with pagination, Select-all + Close footer) ── */
 function DevicePicker({ vehicles, value, onChange }) {
-  const [open, setOpen]     = useState(false)
-  const [search, setSearch] = useState('')
-  const [pos, setPos]       = useState({ top:0, left:0, width:0 })
+  const [open, setOpen]       = useState(false)
+  const [search, setSearch]   = useState('')
+  const [searchFocus, setSearchFocus] = useState(false)
+  const [pos, setPos]         = useState({ top:0, left:0, width:0 })
   const [collapsed, setCollapsed] = useState(() => new Set())
+  const [page, setPage]       = useState({}) // group name -> page number
   const btnRef = useRef(null)
   const popRef = useRef(null)
 
@@ -508,8 +511,10 @@ function DevicePicker({ vehicles, value, onChange }) {
 
   const openPicker = () => {
     const r = btnRef.current.getBoundingClientRect()
-    const top = Math.min(r.bottom + 6, window.innerHeight - 420)
-    setPos({ top: Math.max(8, top), left: r.left, width: Math.max(r.width, 320) })
+    const w = Math.min(620, window.innerWidth - 16)
+    const left = Math.min(r.left, window.innerWidth - w - 8)
+    const top  = Math.min(r.bottom + 6, window.innerHeight - 520)
+    setPos({ top: Math.max(8, top), left: Math.max(8, left), width: w })
     setOpen(true)
   }
 
@@ -535,6 +540,8 @@ function DevicePicker({ vehicles, value, onChange }) {
     onChange(allSelected ? value.filter(id => !ids.includes(id)) : [...new Set([...value, ...ids])])
   }
 
+  const allState = groupState(vehicles)
+
   const label = value.length === 0 ? 'Select devices…'
     : value.length === vehicles.length ? `All devices (${vehicles.length})`
     : `${value.length} device${value.length === 1 ? '' : 's'} selected`
@@ -549,43 +556,77 @@ function DevicePicker({ vehicles, value, onChange }) {
 
       {open && createPortal(
         <div ref={popRef}
-          style={{ position:'fixed', top:pos.top, left:pos.left, width:pos.width, background:'white', borderRadius:12, boxShadow:'0 16px 48px rgba(15,23,42,.22)', zIndex:10050, padding:10, maxHeight:410, display:'flex', flexDirection:'column' }}>
-          <div style={{ display:'flex', alignItems:'center', gap:8, background:C.bg, borderRadius:8, padding:'7px 9px', marginBottom:8, flexShrink:0 }}>
-            <Search size={12} color={C.faint}/>
-            <input autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="Search…"
-              style={{ flex:1, border:'none', outline:'none', fontSize:12, background:'transparent' }}/>
+          style={{ position:'fixed', top:pos.top, left:pos.left, width:pos.width, background:'white', borderRadius:16, boxShadow:'0 20px 56px rgba(15,23,42,.25)', zIndex:10050, padding:18, maxHeight:500, display:'flex', flexDirection:'column' }}>
+          <div style={{ fontSize:14, fontWeight:800, color:C.navy, marginBottom:12, flexShrink:0 }}>Devices</div>
+
+          <div style={{ display:'flex', alignItems:'center', gap:9, border: searchFocus ? `1.5px solid ${C.accent}` : BORDER, borderRadius:10, padding:'9px 13px', marginBottom:14, flexShrink:0, transition:'border-color .12s' }}>
+            <Search size={14} color={C.faint}/>
+            <input autoFocus value={search} onChange={e => setSearch(e.target.value)}
+              onFocus={() => setSearchFocus(true)} onBlur={() => setSearchFocus(false)}
+              placeholder="Search" style={{ flex:1, border:'none', outline:'none', fontSize:13, background:'transparent' }}/>
           </div>
-          <div style={{ display:'flex', gap:12, marginBottom:8, flexShrink:0 }}>
-            <span onClick={() => onChange(vehicles.map(v => v.vehicle_id))} style={{ color:C.accent, fontSize:11, fontWeight:600, cursor:'pointer' }}>Select all</span>
-            <span onClick={() => onChange([])} style={{ color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>Clear</span>
-          </div>
-          <div style={{ overflowY:'auto' }}>
-            {filtered.length === 0 && <div style={{ fontSize:12, color:C.faint, padding:'8px 4px' }}>No devices found</div>}
+
+          <div style={{ overflowY:'auto', flex:1 }}>
+            {filtered.length === 0 && <div style={{ fontSize:12.5, color:C.faint, padding:'20px 4px', textAlign:'center' }}>No devices found</div>}
             {groupNames.map(gname => {
               const members = filtered.filter(v => (v.group || 'Ungrouped') === gname)
               const collapsedG = collapsed.has(gname)
               const { allSelected, someSelected } = groupState(members)
+              const pageNum = page[gname] || 1
+              const pageCount = Math.max(1, Math.ceil(members.length / DEVICES_PER_PAGE))
+              const pageMembers = members.slice((pageNum - 1) * DEVICES_PER_PAGE, pageNum * DEVICES_PER_PAGE)
+              const setGroupPage = p => setPage(prev => ({ ...prev, [gname]: p }))
               return (
-                <div key={gname} style={{ marginBottom:2 }}>
-                  <div style={{ display:'flex', alignItems:'center', gap:7, padding:'6px 4px' }}>
+                <div key={gname} style={{ border:BORDER, borderRadius:12, marginBottom:12, overflow:'hidden' }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:9, padding:'12px 14px', borderBottom: collapsedG ? 'none' : BORDER }}>
+                    <div onClick={() => toggleCollapsed(gname)} style={{ display:'flex', cursor:'pointer' }}>
+                      {collapsedG ? <ChevronRight size={15} color={C.muted}/> : <ChevronDown size={15} color={C.muted}/>}
+                    </div>
                     <input type="checkbox" checked={allSelected} ref={el => { if (el) el.indeterminate = someSelected }}
                       onChange={() => toggleGroup(members)} style={{ cursor:'pointer', flexShrink:0 }}/>
-                    <div onClick={() => toggleCollapsed(gname)} style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer', userSelect:'none', flex:1, minWidth:0 }}>
-                      {collapsedG ? <ChevronRight size={12} color={C.muted}/> : <ChevronDown size={12} color={C.muted}/>}
-                      <span style={{ fontSize:11.5, fontWeight:800, color:C.navy, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{gname}</span>
-                      <span style={{ fontSize:10.5, color:C.faint, flexShrink:0 }}>({members.length})</span>
-                    </div>
+                    <span style={{ fontSize:13.5, fontWeight:700, color:C.navy }}>{gname}</span>
+                    <span style={{ fontSize:11.5, color:C.faint }}>({members.length})</span>
                   </div>
-                  {!collapsedG && members.map(v => (
-                    <label key={v.vehicle_id} style={{ display:'flex', alignItems:'center', gap:9, padding:'6px 4px 6px 26px', cursor:'pointer', borderRadius:6 }}>
-                      <input type="checkbox" checked={value.includes(v.vehicle_id)} onChange={() => toggle(v.vehicle_id)} style={{ cursor:'pointer' }}/>
-                      <Car size={12} color={C.muted}/>
-                      <span style={{ fontSize:12.5, color:C.navy, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{v.name}</span>
-                    </label>
-                  ))}
+                  {!collapsedG && (
+                    <div style={{ padding:'10px 14px 14px' }}>
+                      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', columnGap:16, rowGap:14 }}>
+                        {pageMembers.map(v => (
+                          <label key={v.vehicle_id} style={{ display:'flex', alignItems:'center', gap:9, cursor:'pointer', minWidth:0 }}>
+                            <input type="checkbox" checked={value.includes(v.vehicle_id)} onChange={() => toggle(v.vehicle_id)} style={{ cursor:'pointer', flexShrink:0 }}/>
+                            <span style={{ fontSize:13, fontWeight:600, color:C.navy, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{v.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                      {pageCount > 1 && (
+                        <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', gap:10, marginTop:16 }}>
+                          <button type="button" disabled={pageNum <= 1} onClick={() => setGroupPage(pageNum - 1)}
+                            style={{ border:'none', background:'none', cursor: pageNum <= 1 ? 'default' : 'pointer', color: pageNum <= 1 ? C.faint : C.muted, display:'flex' }}>
+                            <ChevronLeft size={16}/>
+                          </button>
+                          <span style={{ width:28, height:28, borderRadius:8, border:BORDER, display:'flex', alignItems:'center', justifyContent:'center', fontSize:12, fontWeight:700, color:C.navy }}>{pageNum}</span>
+                          <button type="button" disabled={pageNum >= pageCount} onClick={() => setGroupPage(pageNum + 1)}
+                            style={{ border:'none', background:'none', cursor: pageNum >= pageCount ? 'default' : 'pointer', color: pageNum >= pageCount ? C.faint : C.muted, display:'flex' }}>
+                            <ChevronRight size={16}/>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )
             })}
+          </div>
+
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', paddingTop:14, marginTop:4, borderTop:BORDER, flexShrink:0 }}>
+            <label style={{ display:'flex', alignItems:'center', gap:9, cursor:'pointer' }}>
+              <input type="checkbox" checked={allState.allSelected} ref={el => { if (el) el.indeterminate = allState.someSelected }}
+                onChange={() => onChange(allState.allSelected ? [] : vehicles.map(v => v.vehicle_id))} style={{ cursor:'pointer' }}/>
+              <span style={{ fontSize:13, fontWeight:700, color:C.navy }}>Select all</span>
+            </label>
+            <button type="button" onClick={() => setOpen(false)}
+              style={{ padding:'9px 20px', borderRadius:9, border:`1.5px solid ${C.accent}`, background:'white', color:C.accent, fontWeight:700, fontSize:12.5, cursor:'pointer' }}>
+              Close
+            </button>
           </div>
         </div>,
         document.body
@@ -607,6 +648,7 @@ function ReportModal({ vehicles, onClose, onSave }) {
   const [customTypes, setCustomTypes] = useState(loadCustomTypes)
   const [addingType, setAddingType]   = useState(false)
   const [newTypeName, setNewTypeName] = useState('')
+  const [newTypeColumns, setNewTypeColumns] = useState(DEFAULT_COLUMNS)
   const [format, setFormat]     = useState('html')
   const [devices, setDevices]   = useState(vehicles.map(v => v.vehicle_id))
   const [speedLimit, setSpeedLimit] = useState('')
@@ -633,20 +675,33 @@ function ReportModal({ vehicles, onClose, onSave }) {
 
   const typeLabel = TYPE_LABEL[type] || customTypes.find(t => t.key === type)?.label || type
 
+  const toggleColumn = key => setColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
+  const availableColumns = COLUMN_DEFS.filter(c => c.key !== 'overLimit' || Number(speedLimit) > 0)
+  const toggleNewTypeColumn = key => setNewTypeColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
+
   const addCustomType = () => {
     const name = newTypeName.trim()
     if (!name) return
     const key = slugifyType(name)
-    const next = [...customTypes, { key, label: name }]
+    // The export columns chosen here become this type's default — picking
+    // it again later (this session or a future one) pre-fills them.
+    const next = [...customTypes, { key, label: name, columns: newTypeColumns }]
     setCustomTypes(next)
     saveCustomTypes(next)
     setType(key)
+    setColumns(newTypeColumns)
     setNewTypeName('')
+    setNewTypeColumns(DEFAULT_COLUMNS)
     setAddingType(false)
   }
 
-  const toggleColumn = key => setColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
-  const availableColumns = COLUMN_DEFS.filter(c => c.key !== 'overLimit' || Number(speedLimit) > 0)
+  // Picking a previously-created custom type pre-fills the columns it was
+  // created with, so the user doesn't have to reconfigure them every time.
+  useEffect(() => {
+    if (!type.startsWith('custom:')) return
+    const saved = customTypes.find(t => t.key === type)
+    if (saved?.columns) setColumns(saved.columns)
+  }, [type]) // eslint-disable-line
 
   const save = () => {
     if (!canSave) return
@@ -695,12 +750,23 @@ function ReportModal({ vehicles, onClose, onSave }) {
                   <option value="__new__">+ Create new type…</option>
                 </select>
               ) : (
-                <div style={{ display:'flex', gap:6 }}>
-                  <input autoFocus value={newTypeName} onChange={e => setNewTypeName(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') addCustomType(); if (e.key === 'Escape') setAddingType(false) }}
-                    placeholder="New type name…" style={inputStyle}/>
-                  <button type="button" onClick={addCustomType} style={{ ...selectStyle, width:'auto', padding:'9px 12px', color:C.accent }}>Add</button>
-                  <button type="button" onClick={() => { setAddingType(false); setNewTypeName('') }} style={{ ...selectStyle, width:'auto', padding:'9px 10px', color:C.muted }}><X size={13}/></button>
+                <div style={{ border:BORDER, borderRadius:10, padding:12 }}>
+                  <div style={{ display:'flex', gap:6, marginBottom:10 }}>
+                    <input autoFocus value={newTypeName} onChange={e => setNewTypeName(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') addCustomType(); if (e.key === 'Escape') setAddingType(false) }}
+                      placeholder="New type name…" style={inputStyle}/>
+                    <button type="button" onClick={() => { setAddingType(false); setNewTypeName('') }} style={{ ...selectStyle, width:'auto', padding:'9px 10px', color:C.muted }}><X size={13}/></button>
+                  </div>
+                  <div style={{ fontSize:11, fontWeight:700, color:C.muted, marginBottom:7 }}>Export columns for this type</div>
+                  <div style={{ display:'flex', flexWrap:'wrap', gap:9, marginBottom:10 }}>
+                    {availableColumns.map(c => (
+                      <label key={c.key} style={{ display:'flex', alignItems:'center', gap:5, cursor:'pointer' }}>
+                        <input type="checkbox" checked={newTypeColumns.includes(c.key)} onChange={() => toggleNewTypeColumn(c.key)} />
+                        <span style={{ fontSize:11.5, color:C.navy, fontWeight:600 }}>{c.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <Btn onClick={addCustomType} style={{ width:'100%', justifyContent:'center' }}>Add type</Btn>
                 </div>
               )}
             </div>
