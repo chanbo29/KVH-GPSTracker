@@ -257,6 +257,11 @@ function saveReports(list) {
 
 const TYPE_LABEL   = { general: 'General information', route: 'Route / Trips' }
 const FORMAT_LABEL = { html: 'HTML', xlsx: 'Excel', pdf: 'PDF' }
+const FORMAT_BADGE = {
+  xlsx: { fg: C.green, bg: C.greenL },
+  pdf:  { fg: C.red,   bg: C.redL   },
+  html: { fg: C.blue,  bg: C.blueL  },
+}
 
 // User-created report types (beyond the two built-in ones) are saved
 // here so they show up again next time — a custom type is computed the
@@ -1039,6 +1044,7 @@ export default function Reports() {
   const [tab, setTab]         = useState('generated') // generated | scheduled
   const [reports, setReports] = useState(loadReports)
   const [search, setSearch]   = useState('')
+  const [searchFocus, setSearchFocus] = useState(false)
   const [typeFilter, setTypeFilter] = useState('')
   const [showModal, setShowModal]   = useState(false)
   const [viewing, setViewing]       = useState(null)
@@ -1124,34 +1130,67 @@ export default function Reports() {
     return `Day ${monthday} of month at ${time}`
   }
 
+  const Row = ({ r }) => {
+    const [hover, setHover] = useState(false)
+    const badge = FORMAT_BADGE[r.format] || { fg:C.mid, bg:C.bg }
+    return (
+      <tr onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+        style={{ borderBottom:BORDER, background: hover ? C.bg : 'transparent', transition:'background .12s' }}>
+        <td style={{ padding:'13px 16px', fontSize:13, fontWeight:700, color:C.navy }}>
+          <span style={{ cursor: r.schedule ? 'default' : 'pointer', textDecoration: r.schedule ? 'none' : 'underline', textDecorationColor:C.accentB }}
+            onClick={() => !r.schedule && setViewing(r)}>{r.title}</span>
+        </td>
+        <td style={{ padding:'13px 16px', fontSize:12.5, color:C.mid }}>{r.typeLabel || TYPE_LABEL[r.type] || r.type}</td>
+        <td style={{ padding:'13px 16px' }}>
+          <span style={{ display:'inline-flex', alignItems:'center', gap:6, padding:'3px 10px', borderRadius:999, fontSize:11.5, fontWeight:700, color:badge.fg, background:badge.bg }}>
+            <span style={{ width:6, height:6, borderRadius:999, background:badge.fg, flexShrink:0 }}/>
+            {FORMAT_LABEL[r.format]}
+          </span>
+        </td>
+        <td style={{ padding:'13px 16px', fontSize:12.5, color:C.mid }}>{deviceSummary(r)}</td>
+        <td style={{ padding:'13px 16px', fontSize:12.5, color:C.mid }}>{tab === 'scheduled' ? scheduleSummary(r) : '—'}</td>
+        <td style={{ padding:'13px 16px', textAlign:'right', position:'relative' }}>
+          {generating === r.id ? <Spinner size={14}/> : (
+            <button onClick={e => openRowMenu(e, r.id)}
+              style={{ border:'none', background: hover ? 'white' : 'none', boxShadow: hover ? '0 1px 4px rgba(15,23,42,.1)' : 'none', cursor:'pointer', color:C.muted, display:'inline-flex', padding:6, borderRadius:7, transition:'background .12s, box-shadow .12s' }}>
+              <Settings size={15}/>
+            </button>
+          )}
+        </td>
+      </tr>
+    )
+  }
+
   return (
     <div style={{ width:'100%', height:'100%', overflow:'auto', background:C.bg, fontFamily:"'Inter','Kantumruy Pro',system-ui,-apple-system,sans-serif" }}>
       <div style={{ width:'100%', padding:'28px 32px 60px' }}>
 
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:18 }}>
+        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:22 }}>
           <div>
-            <div style={{ fontSize:20, fontWeight:800, color:C.navy }}>Reports</div>
-            <div style={{ fontSize:12.5, color:C.muted, marginTop:2 }}>Generate, download and schedule fleet reports</div>
+            <div style={{ fontSize:22, fontWeight:800, color:C.navy, letterSpacing:-.2 }}>Reports</div>
+            <div style={{ fontSize:12.5, color:C.muted, marginTop:3 }}>Generate, download and schedule fleet reports</div>
           </div>
-          <Btn onClick={() => setShowModal(true)} style={{ background:C.accent }}>
+          <Btn onClick={() => setShowModal(true)} style={{ background:C.accent, color:'white', boxShadow:`0 2px 8px ${C.accent}30` }}>
             <Plus size={15}/> New report
           </Btn>
         </div>
 
-        <div style={{ display:'flex', gap:4, borderBottom:BORDER, marginBottom:18 }}>
+        <div style={{ display:'flex', gap:6, borderBottom:BORDER, marginBottom:20 }}>
           {[['generated','Generated reports'],['scheduled','Scheduled reports']].map(([val, lbl]) => (
             <button key={val} onClick={() => setTab(val)}
               style={{ padding:'10px 16px', border:'none', background:'none', cursor:'pointer', fontSize:13, fontWeight:700,
-                color: tab === val ? C.accent : C.muted, borderBottom: tab === val ? `2.5px solid ${C.accent}` : '2.5px solid transparent', marginBottom:-1 }}>
+                color: tab === val ? C.accent : C.muted, borderBottom: tab === val ? `2.5px solid ${C.accent}` : '2.5px solid transparent', marginBottom:-1, transition:'color .12s' }}>
               {lbl}
             </button>
           ))}
         </div>
 
-        <div style={{ display:'flex', gap:10, marginBottom:16 }}>
-          <div style={{ display:'flex', alignItems:'center', gap:8, background:'white', borderRadius:10, padding:'9px 12px', border:BORDER, flex:1, maxWidth:320 }}>
+        <div style={{ display:'flex', gap:10, marginBottom:18 }}>
+          <div style={{ display:'flex', alignItems:'center', gap:8, background:'white', borderRadius:10, padding:'9px 12px', border: searchFocus ? `1.5px solid ${C.accent}` : BORDER, flex:1, maxWidth:320, transition:'border-color .12s' }}>
             <Search size={13} color={C.faint}/>
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search reports…"
+            <input value={search} onChange={e => setSearch(e.target.value)}
+              onFocus={() => setSearchFocus(true)} onBlur={() => setSearchFocus(false)}
+              placeholder="Search reports…"
               style={{ flex:1, border:'none', outline:'none', fontSize:12.5, color:C.navy, background:'transparent' }}/>
             {search && <button onClick={() => setSearch('')} style={{ background:'none', border:'none', cursor:'pointer', color:C.faint, display:'flex' }}><X size={12}/></button>}
           </div>
@@ -1166,34 +1205,34 @@ export default function Reports() {
             <thead>
               <tr style={{ background:C.bg }}>
                 {['Title','Type','Format','Devices', tab === 'scheduled' ? 'Schedule' : 'Geofences', ''].map(h => (
-                  <th key={h} style={{ textAlign:'left', padding:'11px 16px', fontSize:11.5, fontWeight:700, color:C.muted, borderBottom:BORDER }}>{h}</th>
+                  <th key={h} style={{ textAlign:'left', padding:'12px 16px', fontSize:11.5, fontWeight:700, color:C.muted, borderBottom:BORDER }}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {list.length === 0 && (
-                <tr><td colSpan={6} style={{ textAlign:'center', padding:'48px 16px', color:C.faint, fontSize:13 }}>No data found.</td></tr>
-              )}
-              {list.map(r => (
-                <tr key={r.id} style={{ borderBottom:BORDER }}>
-                  <td style={{ padding:'12px 16px', fontSize:13, fontWeight:700, color:C.navy }}>
-                    <span style={{ cursor: r.schedule ? 'default' : 'pointer', textDecoration: r.schedule ? 'none' : 'underline', textDecorationColor:C.accentB }}
-                      onClick={() => !r.schedule && setViewing(r)}>{r.title}</span>
-                  </td>
-                  <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{r.typeLabel || TYPE_LABEL[r.type] || r.type}</td>
-                  <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{FORMAT_LABEL[r.format]}</td>
-                  <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{deviceSummary(r)}</td>
-                  <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{tab === 'scheduled' ? scheduleSummary(r) : '—'}</td>
-                  <td style={{ padding:'12px 16px', textAlign:'right', position:'relative' }}>
-                    {generating === r.id ? <Spinner size={14}/> : (
-                      <button onClick={e => openRowMenu(e, r.id)}
-                        style={{ border:'none', background:'none', cursor:'pointer', color:C.muted, display:'inline-flex', padding:6, borderRadius:6 }}>
-                        <Settings size={15}/>
-                      </button>
+                <tr><td colSpan={6} style={{ padding:'56px 16px' }}>
+                  <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:8, textAlign:'center' }}>
+                    <div style={{ width:40, height:40, borderRadius:999, background:C.bg, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:2 }}>
+                      <FileText size={18} color={C.faint}/>
+                    </div>
+                    <div style={{ fontSize:14, fontWeight:700, color:C.navy }}>
+                      {tab === 'scheduled' ? 'No scheduled reports' : 'No reports yet'}
+                    </div>
+                    <div style={{ fontSize:12.5, color:C.muted, maxWidth:280 }}>
+                      {tab === 'scheduled'
+                        ? 'Scheduling isn’t available when creating a report right now.'
+                        : 'Create your first report to get started.'}
+                    </div>
+                    {tab !== 'scheduled' && (
+                      <Btn onClick={() => setShowModal(true)} style={{ background:C.accent, color:'white', marginTop:6 }}>
+                        <Plus size={14}/> New report
+                      </Btn>
                     )}
-                  </td>
-                </tr>
-              ))}
+                  </div>
+                </td></tr>
+              )}
+              {list.map(r => <Row key={r.id} r={r}/>)}
             </tbody>
           </table>
         </div>
