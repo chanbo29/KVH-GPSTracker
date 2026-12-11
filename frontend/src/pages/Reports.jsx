@@ -273,17 +273,23 @@ function slugifyType(label) {
   return `custom:${base}-${Date.now().toString(36)}`
 }
 
-// Every column a report can export — "Columns" in the creation modal lets
-// the user pick a subset instead of always exporting all of them.
+// Every column a report can export — picked when creating a custom report
+// Type (its chosen set becomes that type's default export columns).
 const COLUMN_DEFS = [
-  { key: 'vehicle',   label: 'Vehicle' },
-  { key: 'plate',     label: 'Plate' },
-  { key: 'trips',     label: 'Trips' },
-  { key: 'distance',  label: 'Total Distance (km)' },
-  { key: 'duration',  label: 'Duration (hh:mm)' },
-  { key: 'avgSpeed',  label: 'Avg Speed (km/h)' },
-  { key: 'maxSpeed',  label: 'Max Speed (km/h)' },
-  { key: 'overLimit', label: 'Over speed limit (events)' }, // only offered when a speed limit is set
+  { key: 'vehicle',      label: 'Device' },
+  { key: 'plate',        label: 'Plate' },
+  { key: 'trips',        label: 'Trips' },
+  { key: 'routeStart',   label: 'Route start' },
+  { key: 'routeEnd',     label: 'Route end' },
+  { key: 'distance',     label: 'Route length (km)' },
+  { key: 'duration',     label: 'Move duration (hh:mm)' },
+  { key: 'stopDuration', label: 'Stop duration (hh:mm)' },
+  { key: 'maxSpeed',     label: 'Top speed (km/h)' },
+  { key: 'avgSpeed',     label: 'Average speed (km/h)' },
+  { key: 'overLimit',    label: 'Overspeed count' }, // only offered when a speed limit is set
+  { key: 'engineHours',  label: 'Engine hours (hh:mm)' },
+  { key: 'engineWork',   label: 'Engine work (hh:mm)' },
+  { key: 'engineIdle',   label: 'Engine idle (hh:mm)' },
 ]
 const DEFAULT_COLUMNS = COLUMN_DEFS.map(c => c.key).filter(k => k !== 'overLimit')
 
@@ -828,36 +834,53 @@ async function buildReportRows(report, vehicles) {
     const logs = dayLogs.flat().sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp))
     const trips = computeTrips(logs)
     const distanceKm = trips.reduce((a,t) => a + t.distanceKm, 0)
-    const durationMs = trips.reduce((a,t) => a + (t.end - t.start), 0)
+    const durationMs = trips.reduce((a,t) => a + (t.end - t.start), 0) // "move duration"
     const speeds = logs.map(l => parseFloat(l.speed) || 0)
     const maxSpeed = speeds.length ? Math.max(...speeds) : 0
     const avgSpeed = durationMs > 0 ? distanceKm / (durationMs / 3600000) : 0
     const overLimit = report.speedLimit > 0 ? speeds.filter(s => s > report.speedLimit).length : null
-    return { vehicle: v, trips, distanceKm, durationMs, maxSpeed, avgSpeed, overLimit }
+    const routeStartTs = logs.length ? new Date(logs[0].timestamp) : null
+    const routeEndTs   = logs.length ? new Date(logs[logs.length - 1].timestamp) : null
+    // GPS logs carry no ignition/engine signal, so "engine" figures are
+    // approximated from movement: time span with motion counts as engine
+    // work, the rest of the tracked span counts as idle.
+    const spanMs = routeStartTs && routeEndTs ? (routeEndTs - routeStartTs) : 0
+    const stopDurationMs = Math.max(0, spanMs - durationMs)
+    return { vehicle: v, trips, distanceKm, durationMs, maxSpeed, avgSpeed, overLimit, routeStartTs, routeEndTs, spanMs, stopDurationMs }
   }))
 
   const kept = report.skipBlank ? perVehicle.filter(r => r.trips.length > 0 || r.distanceKm > 0) : perVehicle
+
+  const fmtDur = ms => {
+    const h = Math.floor(ms / 3600000), m = Math.round((ms % 3600000) / 60000)
+    return `${h}h ${String(m).padStart(2,'0')}m`
+  }
+  const fmtDateTime = d => d ? d.toLocaleString('en-GB', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—'
 
   // Build every possible column, then project onto only the ones this
   // report was saved to export (older saved reports have no `columns`
   // field at all, so they fall back to exporting everything available).
   const cellFor = (r, key) => {
-    const h = Math.floor(r.durationMs / 3600000), m = Math.round((r.durationMs % 3600000) / 60000)
     switch (key) {
-      case 'vehicle':   return r.vehicle.name
-      case 'plate':     return r.vehicle.plate || '—'
-      case 'trips':     return r.trips.length
-      case 'distance':  return r.distanceKm.toFixed(1)
-      case 'duration':  return `${h}h ${String(m).padStart(2,'0')}m`
-      case 'avgSpeed':  return r.avgSpeed.toFixed(1)
-      case 'maxSpeed':  return r.maxSpeed.toFixed(1)
-      case 'overLimit': return r.overLimit
-      default:          return ''
+      case 'vehicle':      return r.vehicle.name
+      case 'plate':        return r.vehicle.plate || '—'
+      case 'trips':        return r.trips.length
+      case 'routeStart':   return fmtDateTime(r.routeStartTs)
+      case 'routeEnd':     return fmtDateTime(r.routeEndTs)
+      case 'distance':     return r.distanceKm.toFixed(1)
+      case 'duration':     return fmtDur(r.durationMs)
+      case 'stopDuration': return fmtDur(r.stopDurationMs)
+      case 'avgSpeed':     return r.avgSpeed.toFixed(1)
+      case 'maxSpeed':     return r.maxSpeed.toFixed(1)
+      case 'overLimit':    return r.overLimit
+      case 'engineHours':  return fmtDur(r.spanMs)
+      case 'engineWork':   return fmtDur(r.durationMs)
+      case 'engineIdle':   return fmtDur(r.stopDurationMs)
+      default:             return ''
     }
   }
-  const colLabel = { vehicle:'Vehicle', plate:'Plate', trips:'Trips', distance:'Total Distance (km)',
-    duration:'Duration (hh:mm)', avgSpeed:'Avg Speed (km/h)', maxSpeed:'Max Speed (km/h)',
-    overLimit: `Over ${report.speedLimit} km/h (events)` }
+  const colLabel = Object.fromEntries(COLUMN_DEFS.map(c => [c.key, c.label]))
+  colLabel.overLimit = `Overspeed count (> ${report.speedLimit} km/h)`
 
   let activeColumns = (report.columns && report.columns.length ? report.columns : COLUMN_DEFS.map(c => c.key))
     .filter(k => k !== 'overLimit' || report.speedLimit > 0)
