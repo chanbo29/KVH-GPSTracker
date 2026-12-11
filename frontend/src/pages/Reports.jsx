@@ -657,13 +657,6 @@ function ReportModal({ vehicles, onClose, onSave }) {
   const [skipBlank, setSkipBlank] = useState(false)
   const [columns, setColumns]   = useState(DEFAULT_COLUMNS)
 
-  const [emailOn, setEmailOn]   = useState(false)
-  const [emails, setEmails]     = useState('')
-  const [freq, setFreq]         = useState('daily') // daily | weekly | monthly
-  const [time, setTime]         = useState('08:00')
-  const [weekday, setWeekday]   = useState(1)
-  const [monthday, setMonthday] = useState(1)
-
   useEffect(() => {
     const today = new Date()
     const start = new Date(today); start.setDate(start.getDate() - 6)
@@ -675,7 +668,6 @@ function ReportModal({ vehicles, onClose, onSave }) {
 
   const typeLabel = TYPE_LABEL[type] || customTypes.find(t => t.key === type)?.label || type
 
-  const toggleColumn = key => setColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
   const availableColumns = COLUMN_DEFS.filter(c => c.key !== 'overLimit' || Number(speedLimit) > 0)
   const toggleNewTypeColumn = key => setNewTypeColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
 
@@ -714,7 +706,7 @@ function ReportModal({ vehicles, onClose, onSave }) {
       speedLimit: speedLimit === '' ? 0 : Number(speedLimit),
       stops, metas, skipBlank,
       columns: availableColumns.map(c => c.key).filter(k => columns.includes(k)),
-      schedule: emailOn ? { freq, time, weekday, monthday, emails: emails.split(',').map(s => s.trim()).filter(Boolean) } : null,
+      schedule: null,
       createdAt: new Date().toISOString(),
     })
   }
@@ -814,69 +806,11 @@ function ReportModal({ vehicles, onClose, onSave }) {
             </label>
           </div>
 
-          <div>
-            <label style={fieldLabel}>Columns to export</label>
-            <div style={{ display:'flex', flexWrap:'wrap', gap:10, border:BORDER, borderRadius:8, padding:'10px 12px' }}>
-              {availableColumns.map(c => (
-                <label key={c.key} style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer' }}>
-                  <input type="checkbox" checked={columns.includes(c.key)} onChange={() => toggleColumn(c.key)} />
-                  <span style={{ fontSize:12, color:C.navy, fontWeight:600 }}>{c.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ border:BORDER, borderRadius:10, padding:'14px 16px' }}>
-            <label style={{ display:'flex', alignItems:'center', gap:8, cursor:'pointer', marginBottom: emailOn ? 14 : 0 }}>
-              <input type="checkbox" checked={emailOn} onChange={e => setEmailOn(e.target.checked)} />
-              <Mail size={13} color={C.muted}/>
-              <span style={{ fontSize:12.5, fontWeight:700, color:C.navy }}>Send to email</span>
-            </label>
-
-            {emailOn && (
-              <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
-                <input value={emails} onChange={e => setEmails(e.target.value)} placeholder="email@example.com, another@example.com"
-                  style={inputStyle}/>
-
-                <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
-                  {[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([val, lbl]) => (
-                    <div key={val}>
-                      <label style={{ display:'flex', alignItems:'center', gap:8, cursor:'pointer' }}>
-                        <input type="radio" name="freq" checked={freq === val} onChange={() => setFreq(val)} />
-                        <span style={{ fontSize:12.5, color:C.navy, fontWeight:600 }}>{lbl}</span>
-                      </label>
-                      {freq === val && (
-                        <div style={{ display:'flex', gap:10, marginTop:8, marginLeft:24 }}>
-                          <div style={{ display:'flex', alignItems:'center', gap:6 }}>
-                            <Clock size={12} color={C.muted}/>
-                            <input type="time" value={time} onChange={e => setTime(e.target.value)} style={{ ...inputStyle, width:110, padding:'6px 8px' }}/>
-                          </div>
-                          {val === 'weekly' && (
-                            <select value={weekday} onChange={e => setWeekday(Number(e.target.value))} style={{ ...selectStyle, width:140 }}>
-                              {WEEKDAY_NAMES.map((d,i) => <option key={i} value={i}>{d}</option>)}
-                            </select>
-                          )}
-                          {val === 'monthly' && (
-                            <select value={monthday} onChange={e => setMonthday(Number(e.target.value))} style={{ ...selectStyle, width:110 }}>
-                              {Array.from({length:28},(_,i)=>i+1).map(d => <option key={d} value={d}>Day {d}</option>)}
-                            </select>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <div style={{ fontSize:11, color:C.faint }}>Schedule is saved here for reference — no emails are actually sent yet.</div>
-              </div>
-            )}
-          </div>
         </div>
 
         <div style={{ display:'flex', justifyContent:'flex-end', gap:10, padding:'16px 22px', borderTop:BORDER }}>
           <button onClick={onClose} style={{ padding:'9px 16px', border:BORDER, borderRadius:8, background:'white', color:C.muted, fontWeight:700, fontSize:12.5, cursor:'pointer' }}>Cancel</button>
-          <Btn onClick={save} disabled={!canSave} style={{ opacity: canSave ? 1 : .5 }}>
-            {emailOn ? 'Save schedule' : 'Generate'}
-          </Btn>
+          <Btn onClick={save} disabled={!canSave} style={{ opacity: canSave ? 1 : .5 }}>Generate</Btn>
         </div>
       </div>
     </div>,
