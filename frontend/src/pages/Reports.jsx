@@ -7,11 +7,11 @@ import { C } from '../constants/colors.js'
 import { loadGoogleMaps } from '../lib/googleMapsLoader.js'
 import Btn         from '../components/ui/Btn.jsx'
 import { Spinner }  from '../components/Loading.jsx'
-import { loadCustomGroups } from '../lib/customGroups.js'
 import { restrictedGroups } from '../lib/currentUser.js'
 import {
   Download, Car, ChevronLeft, ChevronRight, ChevronDown, RefreshCw,
-  Search, X, Layers, Calendar, Locate,
+  Search, X, Calendar, Locate, Plus, Settings, Trash2, Eye, Mail,
+  FileText, Table as TableIcon, Play, Clock,
 } from 'lucide-react'
 
 const BORDER = '1px solid #E2E8F0'
@@ -121,6 +121,29 @@ async function downloadXLSX(filename, rows, headers, sheetName = 'Report') {
   URL.revokeObjectURL(url)
 }
 
+function downloadHTML(filename, title, headers, rows) {
+  const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]))
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>
+  body{font-family:Arial,Helvetica,sans-serif;color:#0F172A;padding:24px;background:#fff}
+  h1{font-size:18px;margin:0 0 14px}
+  table{border-collapse:collapse;width:100%}
+  th,td{border:1px solid #D0D7E2;padding:8px 10px;font-size:12.5px;text-align:left}
+  th{background:#1D4ED8;color:#fff}
+  tr:nth-child(even) td{background:#F3F6FB}
+</style></head><body>
+<h1>${esc(title)}</h1>
+<table><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+<tbody>${rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody>
+</table></body></html>`
+  const blob = new Blob([html], { type: 'text/html' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = filename
+  document.body.appendChild(a); a.click(); a.remove()
+  URL.revokeObjectURL(url)
+}
+
 // Stable color per vehicle (cycles if more vehicles than colors)
 const MAP_PALETTE = ['#2563EB','#059669','#DC2626','#D97706','#7C3AED','#0EA5E9','#DB2777','#65A30D','#EA580C','#0891B2']
 const vehicleColor = idx => MAP_PALETTE[idx % MAP_PALETTE.length]
@@ -146,8 +169,27 @@ function routeArrowIcon(color, heading = 0) {
 
 const MONTH_SHORT     = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 const WEEKDAY_LABELS  = ['Su','Mo','Tu','We','Th','Fr','Sa']
+const WEEKDAY_NAMES   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
 const isoOf  = (y, m, d) => y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0')
 const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000) + 1
+
+/* ── Report definitions are saved client-side (no backend report engine
+   exists), keyed in localStorage like the fleet's other local-only
+   settings (custom groups, hidden-label selections, etc). We only ever
+   store the *definition* (title/type/format/devices/period/schedule) —
+   actual report content is always (re)computed on demand from live GPS
+   logs when a user views or downloads a row, so this never grows large
+   or goes stale. ───────────────────────────────────────────────────── */
+const REPORTS_KEY = 'kvh_saved_reports_v1'
+function loadReports() {
+  try { return JSON.parse(localStorage.getItem(REPORTS_KEY) || '[]') } catch { return [] }
+}
+function saveReports(list) {
+  try { localStorage.setItem(REPORTS_KEY, JSON.stringify(list)) } catch {}
+}
+
+const TYPE_LABEL   = { general: 'General information', route: 'Route / Trips' }
+const FORMAT_LABEL = { html: 'HTML', xlsx: 'Excel' }
 
 // Trip.com-style range calendar: two months shown side by side, pick a
 // start then an end date, with the nights between them washed in a
@@ -167,8 +209,6 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
   const openPicker = () => {
     const r = btnRef.current.getBoundingClientRect()
-    // Keep the 420px-wide popover on screen even when the trigger sits
-    // near the right edge of the viewport.
     const left = Math.min(r.left, window.innerWidth - 436)
     setPos({ top: r.bottom + 8, left: Math.max(8, left) })
     setOpen(true)
@@ -187,14 +227,12 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
     if (!open) return
     setPendingFrom(from); setPendingTo(to)
     const base = to || from || fmtDate(new Date())
-    let m = parseInt(base.slice(5, 7), 10) - 2   // one month before the "to" month
+    let m = parseInt(base.slice(5, 7), 10) - 2
     let y = parseInt(base.slice(0, 4), 10)
     while (m < 0) { m += 12; y -= 1 }
     setViewY(y); setViewM(m)
   }, [open]) // eslint-disable-line
 
-  // Mark days that have recorded GPS data (like the History page's picker)
-  // with a small dot, across both visible months, for every selected vehicle.
   useEffect(() => {
     if (!open || imeis.length === 0) { setAvailableDays(new Set()); return }
     let cancelled = false
@@ -222,7 +260,6 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
   const pick = iso => {
     if (!pendingFrom || (pendingFrom && pendingTo)) { setPendingFrom(iso); setPendingTo(null); return }
-    // Second click -- commit right away, no separate Apply step needed.
     const f = iso < pendingFrom ? iso : pendingFrom
     const t = iso < pendingFrom ? pendingFrom : iso
     setPendingFrom(f); setPendingTo(t)
@@ -289,15 +326,18 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
   return (
     <div style={{ position:'relative' }}>
-      <button ref={btnRef} onClick={() => open ? setOpen(false) : openPicker()}
-        style={{ display:'flex', alignItems:'center', gap:8, width:'100%', padding:'8px 10px', border:BORDER, borderRadius:8, background:'white', cursor:'pointer', fontSize:12, color:C.navy, fontWeight:600 }}>
+      <button ref={btnRef} onClick={() => open ? setOpen(false) : openPicker()} type="button"
+        style={{ display:'flex', alignItems:'center', gap:8, width:'100%', padding:'9px 11px', border:BORDER, borderRadius:8, background:'white', cursor:'pointer', fontSize:12.5, color:C.navy, fontWeight:600 }}>
         <Calendar size={13} color={C.muted}/>
         <span style={{ flex:1, textAlign:'left' }}>{from || '—'} <span style={{ color:C.faint, fontWeight:400 }}>→</span> {to || '—'}</span>
+        {(from || to) && (
+          <span onClick={e => { e.stopPropagation(); onChange('', '') }} style={{ color:C.faint, display:'flex' }}><X size={13}/></span>
+        )}
       </button>
 
       {open && createPortal(
         <div ref={popRef} onMouseLeave={() => setHover(null)}
-          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:16, boxShadow:'0 16px 48px rgba(15,23,42,.22)', zIndex:9999, padding:'18px 20px 16px', width:420, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
+          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:16, boxShadow:'0 16px 48px rgba(15,23,42,.22)', zIndex:10050, padding:'18px 20px 16px', width:420, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
 
           <div style={{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap' }}>
             {(() => {
@@ -315,7 +355,7 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
                 ['Last month', [fmtDate(lastMonthStart), fmtDate(lastMonthEnd)]],
               ]
             })().map(([label, [f, t]]) => (
-              <button key={label} onClick={() => preset(f, t)}
+              <button key={label} type="button" onClick={() => preset(f, t)}
                 style={{ padding:'6px 10px', borderRadius:20, border:BORDER, background:C.bg, color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>
                 {label}
               </button>
@@ -323,11 +363,11 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
           </div>
 
           <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:4 }}>
-            <button onClick={() => shiftMonths(-1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
+            <button type="button" onClick={() => shiftMonths(-1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
               <ChevronLeft size={16}/>
             </button>
             <div style={{ fontSize:11.5, color:C.faint }}>{pendingFrom && !pendingTo ? 'Pick an end date' : pendingFrom && pendingTo ? daysBetween(pendingFrom, pendingTo) + ' days' : 'Pick a start date'}</div>
-            <button onClick={() => shiftMonths(1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
+            <button type="button" onClick={() => shiftMonths(1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
               <ChevronRight size={16}/>
             </button>
           </div>
@@ -338,7 +378,7 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
           </div>
 
           <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginTop:14, paddingTop:14, borderTop:BORDER }}>
-            <button onClick={() => setOpen(false)} style={{ border:'none', background:'none', color:C.muted, fontSize:12.5, fontWeight:600, cursor:'pointer' }}>Close</button>
+            <button type="button" onClick={() => setOpen(false)} style={{ border:'none', background:'none', color:C.muted, fontSize:12.5, fontWeight:600, cursor:'pointer' }}>Close</button>
           </div>
         </div>,
         document.body
@@ -347,346 +387,567 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
   )
 }
 
-export default function Reports() {
-  const { data: vehicles } = useApi(api.vehicles.list)
+/* ── Simple multi-select device picker (checklist popover) ──────── */
+function DevicePicker({ vehicles, value, onChange }) {
+  const [open, setOpen]     = useState(false)
+  const [search, setSearch] = useState('')
+  const [pos, setPos]       = useState({ top:0, left:0, width:0 })
+  const btnRef = useRef(null)
+  const popRef = useRef(null)
 
-  const [dateFrom,  setDateFrom]  = useState('')
-  const [dateTo,    setDateTo]    = useState('')
-  const [reloadKey, setReloadKey] = useState(0)
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-
-  const [loadingReport,  setLoadingReport]  = useState(false)
-  const [tripsByVehicle, setTripsByVehicle] = useState({}) // imei -> trips[]
-
-  // Default to the last 7 days on first load.
   useEffect(() => {
-    if (!dateFrom && !dateTo) {
-      const today = new Date()
-      const from = new Date(today); from.setDate(from.getDate() - 6)
-      setDateFrom(fmtDate(from)); setDateTo(fmtDate(today))
+    const onClickOutside = e => {
+      if (btnRef.current?.contains(e.target)) return
+      if (popRef.current && !popRef.current.contains(e.target)) setOpen(false)
     }
+    document.addEventListener('mousedown', onClickOutside)
+    return () => document.removeEventListener('mousedown', onClickOutside)
+  }, [])
+
+  const openPicker = () => {
+    const r = btnRef.current.getBoundingClientRect()
+    setPos({ top: r.bottom + 6, left: r.left, width: Math.max(r.width, 280) })
+    setOpen(true)
+  }
+
+  const filtered = vehicles.filter(v => !search || v.name?.toLowerCase().includes(search.toLowerCase()) || v.plate?.toLowerCase().includes(search.toLowerCase()))
+  const toggle = id => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id])
+
+  const label = value.length === 0 ? 'Select devices…'
+    : value.length === vehicles.length ? `All devices (${vehicles.length})`
+    : `${value.length} device${value.length === 1 ? '' : 's'} selected`
+
+  return (
+    <div style={{ position:'relative' }}>
+      <button ref={btnRef} type="button" onClick={() => open ? setOpen(false) : openPicker()}
+        style={{ display:'flex', alignItems:'center', gap:8, width:'100%', padding:'9px 11px', border:BORDER, borderRadius:8, background:'white', cursor:'pointer', fontSize:12.5, color: value.length ? C.navy : C.faint, fontWeight:600 }}>
+        <span style={{ flex:1, textAlign:'left' }}>{label}</span>
+        <ChevronDown size={14} color={C.faint}/>
+      </button>
+
+      {open && createPortal(
+        <div ref={popRef}
+          style={{ position:'fixed', top:pos.top, left:pos.left, width:pos.width, background:'white', borderRadius:12, boxShadow:'0 16px 48px rgba(15,23,42,.22)', zIndex:10050, padding:10, maxHeight:320, display:'flex', flexDirection:'column' }}>
+          <div style={{ display:'flex', alignItems:'center', gap:8, background:C.bg, borderRadius:8, padding:'7px 9px', marginBottom:8 }}>
+            <Search size={12} color={C.faint}/>
+            <input autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="Search…"
+              style={{ flex:1, border:'none', outline:'none', fontSize:12, background:'transparent' }}/>
+          </div>
+          <div style={{ display:'flex', gap:12, marginBottom:6 }}>
+            <span onClick={() => onChange(vehicles.map(v => v.vehicle_id))} style={{ color:C.accent, fontSize:11, fontWeight:600, cursor:'pointer' }}>Select all</span>
+            <span onClick={() => onChange([])} style={{ color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>Clear</span>
+          </div>
+          <div style={{ overflowY:'auto' }}>
+            {filtered.length === 0 && <div style={{ fontSize:12, color:C.faint, padding:'8px 4px' }}>No devices found</div>}
+            {filtered.map(v => (
+              <label key={v.vehicle_id} style={{ display:'flex', alignItems:'center', gap:9, padding:'6px 4px', cursor:'pointer', borderRadius:6 }}>
+                <input type="checkbox" checked={value.includes(v.vehicle_id)} onChange={() => toggle(v.vehicle_id)} style={{ cursor:'pointer' }}/>
+                <Car size={12} color={C.muted}/>
+                <span style={{ fontSize:12.5, color:C.navy, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{v.name}</span>
+              </label>
+            ))}
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  )
+}
+
+const fieldLabel = { fontSize:11.5, fontWeight:700, color:C.muted, marginBottom:6, display:'block' }
+const selectStyle = { width:'100%', padding:'9px 11px', border:BORDER, borderRadius:8, background:'white', fontSize:12.5, color:C.navy, fontWeight:600, cursor:'pointer' }
+const inputStyle  = { width:'100%', padding:'9px 11px', border:BORDER, borderRadius:8, background:'white', fontSize:12.5, color:C.navy, outline:'none', boxSizing:'border-box' }
+
+/* ── "+" creation modal — matches the reference "Report" dialog ──── */
+function ReportModal({ vehicles, onClose, onSave }) {
+  const [title, setTitle]       = useState('')
+  const [from, setFrom]         = useState('')
+  const [to, setTo]             = useState('')
+  const [type, setType]         = useState('general')
+  const [format, setFormat]     = useState('html')
+  const [devices, setDevices]   = useState(vehicles.map(v => v.vehicle_id))
+  const [speedLimit, setSpeedLimit] = useState('')
+  const [stops, setStops]       = useState('all')
+  const [metas, setMetas]       = useState('none')
+  const [skipBlank, setSkipBlank] = useState(false)
+
+  const [emailOn, setEmailOn]   = useState(false)
+  const [emails, setEmails]     = useState('')
+  const [freq, setFreq]         = useState('daily') // daily | weekly | monthly
+  const [time, setTime]         = useState('08:00')
+  const [weekday, setWeekday]   = useState(1)
+  const [monthday, setMonthday] = useState(1)
+
+  useEffect(() => {
+    const today = new Date()
+    const start = new Date(today); start.setDate(start.getDate() - 6)
+    setFrom(fmtDate(start)); setTo(fmtDate(today))
+  }, [])
+
+  const deviceImeis = devices.map(id => vehicles.find(v => v.vehicle_id === id)?.imei).filter(Boolean)
+  const canSave = title.trim() && from && to && devices.length > 0
+
+  const save = () => {
+    if (!canSave) return
+    onSave({
+      id: Date.now(),
+      title: title.trim(),
+      type, format,
+      devices, deviceCount: devices.length,
+      from, to,
+      speedLimit: speedLimit === '' ? 0 : Number(speedLimit),
+      stops, metas, skipBlank,
+      schedule: emailOn ? { freq, time, weekday, monthday, emails: emails.split(',').map(s => s.trim()).filter(Boolean) } : null,
+      createdAt: new Date().toISOString(),
+    })
+  }
+
+  return createPortal(
+    <div style={{ position:'fixed', inset:0, background:'rgba(15,23,42,.45)', zIndex:10000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}
+      onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div style={{ background:'white', borderRadius:16, width:560, maxHeight:'92vh', overflowY:'auto', boxShadow:'0 24px 64px rgba(15,23,42,.35)' }}>
+        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'18px 22px', borderBottom:BORDER, position:'sticky', top:0, background:'white', borderRadius:'16px 16px 0 0' }}>
+          <div style={{ fontSize:16, fontWeight:800, color:C.navy }}>Report</div>
+          <button onClick={onClose} style={{ border:'none', background:'none', cursor:'pointer', color:C.muted, display:'flex' }}><X size={18}/></button>
+        </div>
+
+        <div style={{ padding:'20px 22px', display:'flex', flexDirection:'column', gap:16 }}>
+          <div>
+            <label style={fieldLabel}>Title</label>
+            <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Weekly fleet summary" style={inputStyle}/>
+          </div>
+
+          <div>
+            <label style={fieldLabel}>Period</label>
+            <RangeDatePicker from={from} to={to} onChange={(f,t) => { setFrom(f); setTo(t) }} imeis={deviceImeis}/>
+          </div>
+
+          <div style={{ display:'flex', gap:14 }}>
+            <div style={{ flex:1 }}>
+              <label style={fieldLabel}>Type</label>
+              <select value={type} onChange={e => setType(e.target.value)} style={selectStyle}>
+                <option value="general">General information</option>
+                <option value="route">Route / Trips</option>
+              </select>
+            </div>
+            <div style={{ flex:1 }}>
+              <label style={fieldLabel}>Format</label>
+              <select value={format} onChange={e => setFormat(e.target.value)} style={selectStyle}>
+                <option value="html">HTML</option>
+                <option value="xlsx">Excel (XLSX)</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label style={fieldLabel}>Devices</label>
+            <DevicePicker vehicles={vehicles} value={devices} onChange={setDevices}/>
+          </div>
+
+          <div style={{ display:'flex', gap:14 }}>
+            <div style={{ flex:1 }}>
+              <label style={fieldLabel}>Speed limit (km/h)</label>
+              <input type="number" min="0" value={speedLimit} onChange={e => setSpeedLimit(e.target.value)} placeholder="None" style={inputStyle}/>
+            </div>
+            <div style={{ flex:1 }}>
+              <label style={fieldLabel}>Stops</label>
+              <select value={stops} onChange={e => setStops(e.target.value)} style={selectStyle}>
+                <option value="all">All stops</option>
+                <option value="significant">Significant only</option>
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display:'flex', gap:14 }}>
+            <div style={{ flex:1 }}>
+              <label style={fieldLabel}>Metas</label>
+              <select value={metas} onChange={e => setMetas(e.target.value)} style={selectStyle}>
+                <option value="none">None</option>
+                <option value="driver">Driver</option>
+                <option value="group">Vehicle group</option>
+              </select>
+            </div>
+            <label style={{ flex:1, display:'flex', alignItems:'center', gap:8, marginTop:22, cursor:'pointer' }}>
+              <input type="checkbox" checked={skipBlank} onChange={e => setSkipBlank(e.target.checked)} />
+              <span style={{ fontSize:12.5, color:C.navy, fontWeight:600 }}>Skip blank results</span>
+            </label>
+          </div>
+
+          <div style={{ border:BORDER, borderRadius:10, padding:'14px 16px' }}>
+            <label style={{ display:'flex', alignItems:'center', gap:8, cursor:'pointer', marginBottom: emailOn ? 14 : 0 }}>
+              <input type="checkbox" checked={emailOn} onChange={e => setEmailOn(e.target.checked)} />
+              <Mail size={13} color={C.muted}/>
+              <span style={{ fontSize:12.5, fontWeight:700, color:C.navy }}>Send to email</span>
+            </label>
+
+            {emailOn && (
+              <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
+                <input value={emails} onChange={e => setEmails(e.target.value)} placeholder="email@example.com, another@example.com"
+                  style={inputStyle}/>
+
+                <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+                  {[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([val, lbl]) => (
+                    <div key={val}>
+                      <label style={{ display:'flex', alignItems:'center', gap:8, cursor:'pointer' }}>
+                        <input type="radio" name="freq" checked={freq === val} onChange={() => setFreq(val)} />
+                        <span style={{ fontSize:12.5, color:C.navy, fontWeight:600 }}>{lbl}</span>
+                      </label>
+                      {freq === val && (
+                        <div style={{ display:'flex', gap:10, marginTop:8, marginLeft:24 }}>
+                          <div style={{ display:'flex', alignItems:'center', gap:6 }}>
+                            <Clock size={12} color={C.muted}/>
+                            <input type="time" value={time} onChange={e => setTime(e.target.value)} style={{ ...inputStyle, width:110, padding:'6px 8px' }}/>
+                          </div>
+                          {val === 'weekly' && (
+                            <select value={weekday} onChange={e => setWeekday(Number(e.target.value))} style={{ ...selectStyle, width:140 }}>
+                              {WEEKDAY_NAMES.map((d,i) => <option key={i} value={i}>{d}</option>)}
+                            </select>
+                          )}
+                          {val === 'monthly' && (
+                            <select value={monthday} onChange={e => setMonthday(Number(e.target.value))} style={{ ...selectStyle, width:110 }}>
+                              {Array.from({length:28},(_,i)=>i+1).map(d => <option key={d} value={d}>Day {d}</option>)}
+                            </select>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div style={{ fontSize:11, color:C.faint }}>Schedule is saved here for reference — no emails are actually sent yet.</div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div style={{ display:'flex', justifyContent:'flex-end', gap:10, padding:'16px 22px', borderTop:BORDER }}>
+          <button onClick={onClose} style={{ padding:'9px 16px', border:BORDER, borderRadius:8, background:'white', color:C.muted, fontWeight:700, fontSize:12.5, cursor:'pointer' }}>Cancel</button>
+          <Btn onClick={save} disabled={!canSave} style={{ opacity: canSave ? 1 : .5 }}>
+            {emailOn ? 'Save schedule' : 'Generate'}
+          </Btn>
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}
+
+/* ── Fetch + compute the rows for one report definition ──────────── */
+async function buildReportRows(report, vehicles) {
+  const devices = vehicles.filter(v => report.devices.includes(v.vehicle_id))
+  const dates = dateRangeList(report.from, report.to)
+
+  const perVehicle = await Promise.all(devices.map(async v => {
+    const dayLogs = await Promise.all(dates.map(d => api.vehicles.history(v.imei, d).catch(() => [])))
+    const logs = dayLogs.flat().sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp))
+    const trips = computeTrips(logs)
+    const distanceKm = trips.reduce((a,t) => a + t.distanceKm, 0)
+    const durationMs = trips.reduce((a,t) => a + (t.end - t.start), 0)
+    const speeds = logs.map(l => parseFloat(l.speed) || 0)
+    const maxSpeed = speeds.length ? Math.max(...speeds) : 0
+    const avgSpeed = durationMs > 0 ? distanceKm / (durationMs / 3600000) : 0
+    const overLimit = report.speedLimit > 0 ? speeds.filter(s => s > report.speedLimit).length : null
+    return { vehicle: v, trips, distanceKm, durationMs, maxSpeed, avgSpeed, overLimit }
+  }))
+
+  const kept = report.skipBlank ? perVehicle.filter(r => r.trips.length > 0 || r.distanceKm > 0) : perVehicle
+
+  const headers = ['Vehicle','Plate','Trips','Total Distance (km)','Duration (hh:mm)','Avg Speed (km/h)','Max Speed (km/h)']
+  if (report.speedLimit > 0) headers.push(`Over ${report.speedLimit} km/h (events)`)
+
+  const rows = kept.map(r => {
+    const h = Math.floor(r.durationMs / 3600000), m = Math.round((r.durationMs % 3600000) / 60000)
+    const row = [
+      r.vehicle.name, r.vehicle.plate || '—', r.trips.length,
+      r.distanceKm.toFixed(1), `${h}h ${String(m).padStart(2,'0')}m`,
+      r.avgSpeed.toFixed(1), r.maxSpeed.toFixed(1),
+    ]
+    if (report.speedLimit > 0) row.push(r.overLimit)
+    return row
+  })
+
+  return { headers, rows, perVehicle: kept }
+}
+
+/* ── Full-screen viewer: table for every type, plus a route map for
+   the "Route / Trips" type (this is where the fleet's original
+   route-visualization page lives on, as one report type among others) ── */
+function ReportViewer({ report, vehicles, onClose }) {
+  const [loading, setLoading] = useState(true)
+  const [data, setData]       = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    buildReportRows(report, vehicles).then(d => { if (!cancelled) { setData(d); setLoading(false) } })
+    return () => { cancelled = true }
   }, []) // eslint-disable-line
 
-  const dates = useMemo(() => dateRangeList(dateFrom, dateTo), [dateFrom, dateTo])
-
-  /* ── Fetch + reconstruct trips for every vehicle across the selected range ── */
-  useEffect(() => {
-    if (!vehicles.length || !dates.length) { setTripsByVehicle({}); return }
-    let cancelled = false
-    setLoadingReport(true)
-    ;(async () => {
-      const results = await Promise.all(vehicles.map(async v => {
-        const dayLogs = await Promise.all(dates.map(d => api.vehicles.history(v.imei, d).catch(() => [])))
-        const logs = dayLogs.flat().sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp))
-        return [v.vehicle_id, computeTrips(logs)]
-      }))
-      if (!cancelled) {
-        setTripsByVehicle(Object.fromEntries(results))
-        setLoadingReport(false)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [vehicles, dates.join(','), reloadKey]) // eslint-disable-line
-
-  /* ── Per-vehicle totals for the sidebar list + export ──────────── */
-  const vehicleReport = useMemo(() => vehicles.map(v => {
-    const trips = tripsByVehicle[v.vehicle_id] || []
-    const distanceKm = Math.round(trips.reduce((a,t) => a + t.distanceKm, 0))
-    return { vehicle_id: v.vehicle_id, imei: v.imei, name: v.name, plate: v.plate, trips: trips.length, distanceKm, distance: distanceKm + ' km' }
-  }), [vehicles, tripsByVehicle])
-
-  /* ── Search + fleet groups (same grouping Live Tracking uses) ──── */
-  const [search, setSearch] = useState('')
-  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
-  const toggleGroupCollapsed = name => setCollapsedGroups(prev => {
-    const next = new Set(prev)
-    next.has(name) ? next.delete(name) : next.add(name)
-    return next
-  })
-  const [customGroups] = useState(() => loadCustomGroups())
-
-  /* ── Vehicle selection ──────────────────────────────────────────── */
-  const [selectedMapVehicles, setSelectedMapVehicles] = useState([])
-  const didInitSelection = useRef(false)
-  useEffect(() => {
-    if (vehicles.length && !didInitSelection.current) {
-      didInitSelection.current = true
-      setSelectedMapVehicles(vehicles.map(v => v.vehicle_id))
-    }
-  }, [vehicles])
-  const toggleMapVehicle   = id => setSelectedMapVehicles(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id])
-  const selectAllVehicles  = () => setSelectedMapVehicles(vehicles.map(v => v.vehicle_id))
-  const clearVehicles      = () => setSelectedMapVehicles([])
-  const isolateVehicle     = id => setSelectedMapVehicles([id])
-  const [hoverRow, setHoverRow] = useState(null)
-  const groupSelectState = members => {
-    const n = members.filter(v => selectedMapVehicles.includes(v.vehicle_id)).length
-    return { allSelected: n === members.length && members.length > 0, someSelected: n > 0 && n < members.length }
-  }
-  const toggleGroupVehicles = members => {
-    const { allSelected } = groupSelectState(members)
-    const ids = members.map(v => v.vehicle_id)
-    setSelectedMapVehicles(prev => allSelected ? prev.filter(id => !ids.includes(id)) : [...new Set([...prev, ...ids])])
-  }
-
-  // Search-filtered vehicle list, then grouped into the fleet's own
-  // groups/folders (first-seen order, "Ungrouped" always last) -- the
-  // same arrangement Live Tracking's sidebar uses.
-  const list = vehicles.filter(v => !search ||
-    v.name?.toLowerCase().includes(search.toLowerCase()) ||
-    v.plate?.toLowerCase().includes(search.toLowerCase()))
-  const groupNames = (() => {
-    const myGroups = restrictedGroups()
-    const seen = []
-    list.forEach(v => { const g = v.group || 'Ungrouped'; if (!seen.includes(g)) seen.push(g) })
-    customGroups.forEach(g => { if (!seen.includes(g) && (!myGroups.length || myGroups.includes(g))) seen.push(g) })
-    seen.sort((a,b) => a==='Ungrouped' ? 1 : b==='Ungrouped' ? -1 : a.localeCompare(b))
-    return seen
-  })()
-
-  /* ── Map — same full-bleed sidebar + map layout and style as Live Tracking ── */
+  // Map for the Route / Trips type
+  const mapRef = useRef(null)
+  const gmap   = useRef(null)
   const [mapsReady, setMapsReady] = useState(false)
-  const mapRef        = useRef(null)
-  const gmap           = useRef(null)
-  const polylinesRef   = useRef({})
-  const markersRef     = useRef([])
-  const lastBoundsRef  = useRef(null)
 
   useEffect(() => {
-    if (!mapRef.current || gmap.current) return
+    if (report.type !== 'route' || !data || loading) return
     let cancelled = false
     loadGoogleMaps().then(() => {
       if (cancelled || !mapRef.current) return
-      gmap.current = new window.google.maps.Map(mapRef.current, {
-        center: { lat:11.5564, lng:104.9282 }, zoom: 12,
-        streetViewControl:false, fullscreenControl:false,
-        mapTypeControl:true,
-        mapTypeControlOptions: { position: window.google.maps.ControlPosition.TOP_LEFT, style: window.google.maps.MapTypeControlStyle.DROPDOWN_MENU },
-        // Same declutter as Live Tracking's own map: hide Google's POI
-        // pins and transit icons so they're never mistaken for route
-        // markers, without recoloring the base map itself.
-        styles: [
-          { featureType: 'poi',     stylers: [{ visibility: 'off' }] },
-          { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
-        ],
-      })
+      if (!gmap.current) {
+        gmap.current = new window.google.maps.Map(mapRef.current, {
+          center: { lat:11.5564, lng:104.9282 }, zoom: 12,
+          streetViewControl:false, fullscreenControl:false, mapTypeControl:true,
+          mapTypeControlOptions: { position: window.google.maps.ControlPosition.TOP_LEFT, style: window.google.maps.MapTypeControlStyle.DROPDOWN_MENU },
+          styles: [
+            { featureType: 'poi',     stylers: [{ visibility: 'off' }] },
+            { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+          ],
+        })
+      }
       setMapsReady(true)
-    }).catch(err => console.error(err))
-    return () => { cancelled = true }
-  }, [])
-
-  // Draw one polyline per trip, per selected vehicle, plus a start marker
-  // (green dot) and an end marker (the same rotated arrow pin Live
-  // Tracking uses, colored per vehicle) — every road the vehicle drove.
-  useEffect(() => {
-    if (!mapsReady || !gmap.current) return
-    Object.values(polylinesRef.current).flat().forEach(pl => pl.setMap(null))
-    polylinesRef.current = {}
-    markersRef.current.forEach(m => m.setMap(null))
-    markersRef.current = []
-    const bounds = new window.google.maps.LatLngBounds()
-    let any = false
-    vehicles.forEach((v, idx) => {
-      if (!selectedMapVehicles.includes(v.vehicle_id)) return
-      const trips = tripsByVehicle[v.vehicle_id]
-      if (!trips || !trips.length) return
-      const color = vehicleColor(idx)
-      const lines = []
-      trips.forEach(trip => {
-        const path = trip.points.map(p => ({ lat: parseFloat(p.latitude), lng: parseFloat(p.longitude) }))
-        if (path.length < 2) return
-        lines.push(new window.google.maps.Polyline({
-          path, map: gmap.current, strokeColor: color, strokeOpacity: 0.85, strokeWeight: 4,
-        }))
-        path.forEach(pt => { bounds.extend(pt); any = true })
+      const bounds = new window.google.maps.LatLngBounds()
+      let any = false
+      data.perVehicle.forEach((r, idx) => {
+        const color = vehicleColor(idx)
+        r.trips.forEach(trip => {
+          const path = trip.points.map(p => ({ lat: parseFloat(p.latitude), lng: parseFloat(p.longitude) }))
+          if (path.length < 2) return
+          new window.google.maps.Polyline({ path, map: gmap.current, strokeColor: color, strokeOpacity: 0.85, strokeWeight: 4 })
+          path.forEach(pt => { bounds.extend(pt); any = true })
+        })
+        if (r.trips.length) {
+          const first = r.trips[0].points[0]
+          const lastTrip = r.trips[r.trips.length - 1]
+          const last = lastTrip.points[lastTrip.points.length - 1]
+          if (first) new window.google.maps.Marker({
+            position: { lat: parseFloat(first.latitude), lng: parseFloat(first.longitude) }, map: gmap.current,
+            title: `${r.vehicle.name} — start`,
+            icon: { path: window.google.maps.SymbolPath.CIRCLE, scale: 6, fillColor: C.green, fillOpacity: 1, strokeColor: 'white', strokeWeight: 2 },
+          })
+          if (last) new window.google.maps.Marker({
+            position: { lat: parseFloat(last.latitude), lng: parseFloat(last.longitude) }, map: gmap.current,
+            title: `${r.vehicle.name} — end`, icon: routeArrowIcon(color, parseFloat(last.direction) || 0),
+          })
+        }
       })
-      polylinesRef.current[v.vehicle_id] = lines
-
-      const firstPt = trips[0].points[0]
-      const lastTrip = trips[trips.length - 1]
-      const lastPt = lastTrip.points[lastTrip.points.length - 1]
-      if (firstPt) {
-        markersRef.current.push(new window.google.maps.Marker({
-          position: { lat: parseFloat(firstPt.latitude), lng: parseFloat(firstPt.longitude) },
-          map: gmap.current, title: `${v.name} — route start`,
-          icon: { path: window.google.maps.SymbolPath.CIRCLE, scale: 6, fillColor: C.green, fillOpacity: 1, strokeColor: 'white', strokeWeight: 2 },
-        }))
-      }
-      if (lastPt) {
-        markersRef.current.push(new window.google.maps.Marker({
-          position: { lat: parseFloat(lastPt.latitude), lng: parseFloat(lastPt.longitude) },
-          map: gmap.current, title: `${v.name} — route end`,
-          icon: routeArrowIcon(color, parseFloat(lastPt.direction) || 0),
-        }))
-      }
+      if (any) gmap.current.fitBounds(bounds)
     })
-    lastBoundsRef.current = any ? bounds : null
-    if (any) gmap.current.fitBounds(bounds)
-  }, [tripsByVehicle, selectedMapVehicles, mapsReady, vehicles])
+    return () => { cancelled = true }
+  }, [data, loading, report.type])
 
-  const recenter = () => { if (lastBoundsRef.current) gmap.current.fitBounds(lastBoundsRef.current) }
+  const download = () => {
+    if (!data) return
+    const filename = report.title.replace(/[^\w.-]+/g, '_')
+    if (report.format === 'xlsx') downloadXLSX(`${filename}.xlsx`, data.rows, data.headers, report.title)
+    else downloadHTML(`${filename}.html`, report.title, data.headers, data.rows)
+  }
 
-  // Whether any of the currently selected vehicles actually have GPS
-  // history in this date range, so a silent blank map doesn't look broken.
-  const anyRouteData = selectedMapVehicles.some(id => (tripsByVehicle[id] || []).length > 0)
+  return createPortal(
+    <div style={{ position:'fixed', inset:0, background:'rgba(15,23,42,.5)', zIndex:10000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}
+      onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div style={{ background:'white', borderRadius:16, width: report.type === 'route' ? 1040 : 760, maxWidth:'96vw', height:'86vh', display:'flex', flexDirection:'column', boxShadow:'0 24px 64px rgba(15,23,42,.35)', overflow:'hidden' }}>
+        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'16px 20px', borderBottom:BORDER, flexShrink:0 }}>
+          <div>
+            <div style={{ fontSize:15.5, fontWeight:800, color:C.navy }}>{report.title}</div>
+            <div style={{ fontSize:11.5, color:C.muted }}>{TYPE_LABEL[report.type]} · {report.from} → {report.to}</div>
+          </div>
+          <div style={{ display:'flex', gap:8 }}>
+            <Btn onClick={download} disabled={!data}><Download size={13}/> Download ({FORMAT_LABEL[report.format]})</Btn>
+            <button onClick={onClose} style={{ border:'none', background:'none', cursor:'pointer', color:C.muted, display:'flex' }}><X size={18}/></button>
+          </div>
+        </div>
+
+        {loading ? (
+          <div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:10, color:C.muted }}>
+            <Spinner size={16}/> Building report…
+          </div>
+        ) : (
+          <div style={{ flex:1, display:'flex', overflow:'hidden' }}>
+            <div style={{ width: report.type === 'route' ? 380 : '100%', flexShrink:0, overflowY:'auto', padding:16, borderRight: report.type === 'route' ? BORDER : 'none' }}>
+              {data.rows.length === 0 ? (
+                <div style={{ textAlign:'center', color:C.faint, fontSize:12.5, padding:30 }}>No data in this period for the selected devices.</div>
+              ) : (
+                <table style={{ width:'100%', borderCollapse:'collapse', fontSize:12 }}>
+                  <thead>
+                    <tr>{data.headers.map(h => <th key={h} style={{ textAlign:'left', padding:'8px 6px', borderBottom:'2px solid '+C.border, color:C.muted, fontSize:11, whiteSpace:'nowrap' }}>{h}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {data.rows.map((r, i) => (
+                      <tr key={i} style={{ background: i % 2 ? C.bg : 'white' }}>
+                        {r.map((v, j) => <td key={j} style={{ padding:'8px 6px', borderBottom:BORDER, color:C.navy, whiteSpace:'nowrap' }}>{v}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            {report.type === 'route' && (
+              <div style={{ flex:1, position:'relative' }}>
+                <div ref={mapRef} style={{ position:'absolute', inset:0 }}/>
+                {!mapsReady && <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, fontSize:13, background:'#F8FAFC' }}>Loading map…</div>}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
+  )
+}
+
+export default function Reports() {
+  const { data: vehiclesRaw } = useApi(api.vehicles.list)
+  const myGroups = restrictedGroups()
+  const vehicles = useMemo(() => (vehiclesRaw || []).filter(v => !myGroups.length || myGroups.includes(v.group || 'Ungrouped')), [vehiclesRaw]) // eslint-disable-line
+
+  const [tab, setTab]         = useState('generated') // generated | scheduled
+  const [reports, setReports] = useState(loadReports)
+  const [search, setSearch]   = useState('')
+  const [typeFilter, setTypeFilter] = useState('')
+  const [showModal, setShowModal]   = useState(false)
+  const [viewing, setViewing]       = useState(null)
+  const [openMenu, setOpenMenu]     = useState(null)
+  const [generating, setGenerating] = useState(null)
+
+  const persist = list => { setReports(list); saveReports(list) }
+
+  const addReport = report => {
+    persist([report, ...reports])
+    setShowModal(false)
+    if (!report.schedule) { setViewing(report); setTab('generated') }
+    else setTab('scheduled')
+  }
+
+  const removeReport = id => persist(reports.filter(r => r.id !== id))
+
+  const runNow = async report => {
+    setOpenMenu(null)
+    setGenerating(report.id)
+    try {
+      const data = await buildReportRows(report, vehicles)
+      const filename = report.title.replace(/[^\w.-]+/g, '_')
+      if (report.format === 'xlsx') await downloadXLSX(`${filename}.xlsx`, data.rows, data.headers, report.title)
+      else downloadHTML(`${filename}.html`, report.title, data.headers, data.rows)
+    } finally {
+      setGenerating(null)
+    }
+  }
+
+  const list = reports
+    .filter(r => (tab === 'scheduled') === !!r.schedule)
+    .filter(r => !search || r.title.toLowerCase().includes(search.toLowerCase()))
+    .filter(r => !typeFilter || r.type === typeFilter)
+
+  const deviceSummary = r => {
+    if (r.deviceCount === vehicles.length) return 'All devices'
+    const names = r.devices.map(id => vehicles.find(v => v.vehicle_id === id)?.name).filter(Boolean)
+    return names.length <= 2 ? names.join(', ') || `${r.deviceCount} device(s)` : `${names[0]}, +${names.length - 1} more`
+  }
+
+  const scheduleSummary = r => {
+    if (!r.schedule) return '—'
+    const { freq, time, weekday, monthday } = r.schedule
+    if (freq === 'daily')   return `Daily at ${time}`
+    if (freq === 'weekly')  return `${WEEKDAY_NAMES[weekday]}s at ${time}`
+    return `Day ${monthday} of month at ${time}`
+  }
 
   return (
-    <div style={{ position:'relative', width:'100%', height:'100%', fontFamily:"'Inter','Kantumruy Pro',system-ui,-apple-system,sans-serif", overflow:'hidden', display:'flex' }}>
+    <div style={{ width:'100%', height:'100%', overflow:'auto', background:C.bg, fontFamily:"'Inter','Kantumruy Pro',system-ui,-apple-system,sans-serif" }}>
+      <div style={{ maxWidth:1100, margin:'0 auto', padding:'28px 24px 60px' }}>
 
-      {/* ════════ SIDEBAR ════════ */}
-      <div style={{ width: sidebarOpen ? 300 : 0, flexShrink:0, transition:'width .25s cubic-bezier(.4,0,.2,1)', overflow:'hidden', zIndex:20, boxShadow: sidebarOpen ? '2px 0 20px rgba(0,0,0,.07)' : 'none' }}>
-        <div style={{ width:300, height:'100%', background:'white', display:'flex', flexDirection:'column', overflow:'hidden', borderRight:BORDER }}>
-
-          <div style={{ padding:'18px 18px 14px', borderBottom:BORDER, flexShrink:0 }}>
-            <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-              <div style={{ color:C.navy, fontSize:17, fontWeight:800 }}>Report Vehicle Route</div>
-              {loadingReport && <Spinner size={15}/>}
-            </div>
-            <div style={{ color:C.muted, fontSize:12, marginTop:2 }}>Every road a vehicle has driven</div>
+        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:18 }}>
+          <div>
+            <div style={{ fontSize:20, fontWeight:800, color:C.navy }}>Reports</div>
+            <div style={{ fontSize:12.5, color:C.muted, marginTop:2 }}>Generate, download and schedule fleet reports</div>
           </div>
+          <Btn onClick={() => setShowModal(true)} style={{ background:C.accent }}>
+            <Plus size={15}/> New report
+          </Btn>
+        </div>
 
-          <div style={{ padding:'14px 18px', borderBottom:BORDER, flexShrink:0 }}>
-            <div style={{ color:C.muted, fontSize:11, marginBottom:6, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-              <span>Date range</span>
-              <button onClick={() => setReloadKey(k => k+1)} title="Refresh"
-                style={{ border:'none', background:'none', cursor:'pointer', color:C.muted, display:'flex', padding:0 }}>
-                <RefreshCw size={12} style={{ animation: loadingReport ? 'kvh-spin .8s linear infinite' : 'none' }}/>
-              </button>
-            </div>
-            <RangeDatePicker from={dateFrom} to={dateTo} onChange={(f,t) => { setDateFrom(f); setDateTo(t) }}
-              imeis={selectedMapVehicles.map(id => (vehicles || []).find(v => v.vehicle_id === id)?.imei).filter(Boolean)} />
+        <div style={{ display:'flex', gap:4, borderBottom:BORDER, marginBottom:18 }}>
+          {[['generated','Generated reports'],['scheduled','Scheduled reports']].map(([val, lbl]) => (
+            <button key={val} onClick={() => setTab(val)}
+              style={{ padding:'10px 16px', border:'none', background:'none', cursor:'pointer', fontSize:13, fontWeight:700,
+                color: tab === val ? C.accent : C.muted, borderBottom: tab === val ? `2.5px solid ${C.accent}` : '2.5px solid transparent', marginBottom:-1 }}>
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display:'flex', gap:10, marginBottom:16 }}>
+          <div style={{ display:'flex', alignItems:'center', gap:8, background:'white', borderRadius:10, padding:'9px 12px', border:BORDER, flex:1, maxWidth:320 }}>
+            <Search size={13} color={C.faint}/>
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search reports…"
+              style={{ flex:1, border:'none', outline:'none', fontSize:12.5, color:C.navy, background:'transparent' }}/>
+            {search && <button onClick={() => setSearch('')} style={{ background:'none', border:'none', cursor:'pointer', color:C.faint, display:'flex' }}><X size={12}/></button>}
           </div>
+          <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} style={{ ...selectStyle, width:200 }}>
+            <option value="">Select type...</option>
+            <option value="general">General information</option>
+            <option value="route">Route / Trips</option>
+          </select>
+        </div>
 
-          <div style={{ padding:'12px 18px 10px', flexShrink:0 }}>
-            <div style={{ display:'flex', alignItems:'center', gap:8, background:C.bg, borderRadius:10, padding:'8px 11px', border:'1.5px solid '+C.border, marginBottom:10 }}>
-              <Search size={13} color={C.faint}/>
-              <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search vehicle, plate…"
-                style={{ flex:1, border:'none', outline:'none', fontSize:12.5, color:C.navy, background:'transparent' }}/>
-              {search && <button onClick={()=>setSearch('')} style={{ background:'none', border:'none', cursor:'pointer', color:C.faint, display:'flex' }}><X size={11}/></button>}
-            </div>
-            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-              <span style={{ color:C.navy, fontWeight:700, fontSize:12.5 }}>Vehicles</span>
-              <div style={{ display:'flex', gap:10 }}>
-                <span onClick={selectAllVehicles} style={{ color:C.accent, fontSize:11, fontWeight:600, cursor:'pointer' }}>All</span>
-                <span onClick={clearVehicles} style={{ color:C.muted, fontSize:11, fontWeight:600, cursor:'pointer' }}>None</span>
-              </div>
-            </div>
-          </div>
-
-          <div style={{ flex:1, overflowY:'auto', padding:'0 10px 10px' }}>
-            {list.length === 0 ? (
-              <div style={{ textAlign:'center', padding:30, color:'#94A3B8', fontSize:12 }}>
-                {search ? `No results for "${search}"` : 'No vehicles registered'}
-              </div>
-            ) : groupNames.map(gname => {
-              const groupList = list.filter(v => (v.group || 'Ungrouped') === gname)
-              if (groupList.length === 0 && !customGroups.includes(gname)) return null
-              const collapsed = collapsedGroups.has(gname)
-              const { allSelected, someSelected } = groupSelectState(groupList)
-              return (
-                <div key={gname} style={{ marginBottom:4 }}>
-                  <div style={{ display:'flex', alignItems:'center', gap:6, padding:'8px 6px' }}>
-                    <input type="checkbox" checked={allSelected} ref={el => { if (el) el.indeterminate = someSelected }}
-                      onClick={e=>e.stopPropagation()} onChange={()=>toggleGroupVehicles(groupList)}
-                      disabled={groupList.length===0}
-                      title="Select/deselect every vehicle in this group"
-                      style={{ width:14, height:14, cursor: groupList.length ? 'pointer' : 'default', accentColor:C.accent, flexShrink:0 }}/>
-                    <div onClick={()=>toggleGroupCollapsed(gname)} style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer', userSelect:'none', flex:1, minWidth:0 }}>
-                      {collapsed ? <ChevronRight size={13} color={C.muted}/> : <ChevronDown size={13} color={C.muted}/>}
-                      <Layers size={12} color={C.muted}/>
-                      <span style={{ fontSize:11.5, fontWeight:800, color:C.navy, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{gname}</span>
-                      <span style={{ fontSize:11, color:C.faint, flexShrink:0 }}>({groupList.length})</span>
-                    </div>
-                  </div>
-                  {!collapsed && groupList.length === 0 && (
-                    <div style={{ fontSize:11, color:C.faint, padding:'4px 10px 8px' }}>No vehicles yet</div>
-                  )}
-                  {!collapsed && groupList.map(v => {
-                    const idx = vehicles.findIndex(x => x.vehicle_id === v.vehicle_id)
-                    const checked = selectedMapVehicles.includes(v.vehicle_id)
-                    const row = vehicleReport.find(r => r.vehicle_id === v.vehicle_id)
-                    const hasData = (row?.trips || 0) > 0
-                    return (
-                      <label key={v.vehicle_id} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 10px', marginBottom:2, borderRadius:8, cursor:'pointer' }}
-                        onMouseEnter={e => { e.currentTarget.style.background = C.bg; setHoverRow(v.vehicle_id) }}
-                        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; setHoverRow(null) }}>
-                        <input type="checkbox" checked={checked} onChange={() => toggleMapVehicle(v.vehicle_id)} style={{ cursor:'pointer' }} />
-                        <span style={{ width:10, height:10, borderRadius:'50%', background: hasData ? vehicleColor(idx) : '#E2E8F0', flexShrink:0 }} />
-                        <div style={{ flex:1, minWidth:0 }}>
-                          <div style={{ color: hasData ? C.navy : C.faint, fontSize:12.5, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                            <Car size={11} color={hasData ? C.muted : C.faint} style={{ marginRight:5, verticalAlign:-1 }} />{v.name}
-                          </div>
-                          <div style={{ color:C.muted, fontSize:11 }}>{row?.distance || '0 km'} · {row?.trips || 0} trips</div>
-                        </div>
-                        {hoverRow === v.vehicle_id && hasData && (
-                          <button type="button"
-                            onClick={e => { e.preventDefault(); e.stopPropagation(); isolateVehicle(v.vehicle_id) }}
-                            title="Show only this vehicle's route"
-                            style={{ flexShrink:0, border:'none', background:C.accentL, color:C.accent, fontSize:10.5, fontWeight:700, borderRadius:6, padding:'4px 8px', cursor:'pointer' }}>
-                            Only
+        <div style={{ background:'white', borderRadius:14, border:BORDER, overflow:'hidden' }}>
+          <table style={{ width:'100%', borderCollapse:'collapse' }}>
+            <thead>
+              <tr style={{ background:C.bg }}>
+                {['Title','Type','Format','Devices', tab === 'scheduled' ? 'Schedule' : 'Geofences', ''].map(h => (
+                  <th key={h} style={{ textAlign:'left', padding:'11px 16px', fontSize:11.5, fontWeight:700, color:C.muted, borderBottom:BORDER }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {list.length === 0 && (
+                <tr><td colSpan={6} style={{ textAlign:'center', padding:'48px 16px', color:C.faint, fontSize:13 }}>No data found.</td></tr>
+              )}
+              {list.map(r => (
+                <tr key={r.id} style={{ borderBottom:BORDER }}>
+                  <td style={{ padding:'12px 16px', fontSize:13, fontWeight:700, color:C.navy }}>
+                    <span style={{ cursor: r.schedule ? 'default' : 'pointer', textDecoration: r.schedule ? 'none' : 'underline', textDecorationColor:C.accentB }}
+                      onClick={() => !r.schedule && setViewing(r)}>{r.title}</span>
+                  </td>
+                  <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{TYPE_LABEL[r.type]}</td>
+                  <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{FORMAT_LABEL[r.format]}</td>
+                  <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{deviceSummary(r)}</td>
+                  <td style={{ padding:'12px 16px', fontSize:12.5, color:C.mid }}>{tab === 'scheduled' ? scheduleSummary(r) : '—'}</td>
+                  <td style={{ padding:'12px 16px', textAlign:'right', position:'relative' }}>
+                    {generating === r.id ? <Spinner size={14}/> : (
+                      <button onClick={() => setOpenMenu(openMenu === r.id ? null : r.id)}
+                        style={{ border:'none', background:'none', cursor:'pointer', color:C.muted, display:'inline-flex', padding:6, borderRadius:6 }}>
+                        <Settings size={15}/>
+                      </button>
+                    )}
+                    {openMenu === r.id && (
+                      <div onMouseLeave={() => setOpenMenu(null)}
+                        style={{ position:'absolute', top:'100%', right:16, background:'white', border:BORDER, borderRadius:10, boxShadow:'0 10px 30px rgba(15,23,42,.18)', zIndex:50, minWidth:160, overflow:'hidden' }}>
+                        {!r.schedule && (
+                          <button onClick={() => { setOpenMenu(null); setViewing(r) }}
+                            style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.navy, textAlign:'left' }}>
+                            <Eye size={13}/> View
                           </button>
                         )}
-                      </label>
-                    )
-                  })}
-                </div>
-              )
-            })}
-          </div>
-
-          <div style={{ padding:'12px 18px', borderTop:BORDER, flexShrink:0 }}>
-            <Btn onClick={() => downloadXLSX('vehicle_route_report.xlsx',
-              vehicleReport.filter(v => selectedMapVehicles.includes(v.vehicle_id))
-                .map(v => [v.name, v.plate, dateFrom, dateTo, v.distance, v.trips]),
-              ['Vehicle','Plate','Date From','Date To','Total Distance','Trips'])}
-              style={{ width:'100%', justifyContent:'center' }}>
-              <Download size={13} /> Export (Excel)
-            </Btn>
-          </div>
+                        <button onClick={() => runNow(r)}
+                          style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.navy, textAlign:'left' }}>
+                          <Play size={13}/> {r.schedule ? 'Run now' : 'Download'}
+                        </button>
+                        <button onClick={() => { setOpenMenu(null); removeReport(r.id) }}
+                          style={{ width:'100%', display:'flex', alignItems:'center', gap:8, padding:'10px 14px', border:'none', background:'none', cursor:'pointer', fontSize:12.5, color:C.red, textAlign:'left' }}>
+                          <Trash2 size={13}/> Delete
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      {/* ════════ MAP ════════ */}
-      <div style={{ flex:1, position:'relative', overflow:'hidden' }}>
-        <div ref={mapRef} style={{ position:'absolute', inset:0 }}/>
-
-        <button onClick={() => setSidebarOpen(p => !p)}
-          style={{ position:'absolute', top:'50%', left:12, transform:'translateY(-50%)', zIndex:40, width:22, height:50, borderRadius:9, background:'white', border:BORDER, display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:C.muted, boxShadow:'0 2px 10px rgba(0,0,0,.1)' }}>
-          {sidebarOpen ? <ChevronLeft size={14}/> : <ChevronRight size={14}/>}
-        </button>
-
-        {mapsReady && anyRouteData && (
-          <button onClick={recenter} title="Re-center on the selected routes"
-            style={{ position:'absolute', top:14, right:14, zIndex:40, display:'flex', alignItems:'center', gap:6, padding:'8px 12px', borderRadius:9, background:'white', border:BORDER, cursor:'pointer', color:C.navy, fontSize:12, fontWeight:600, boxShadow:'0 2px 10px rgba(0,0,0,.1)' }}>
-            <Locate size={13} color={C.accent}/> Re-center
-          </button>
-        )}
-
-        {!mapsReady && (
-          <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, fontSize:13, background:'#F8FAFC' }}>
-            Loading map…
-          </div>
-        )}
-
-        {mapsReady && loadingReport && (
-          <div style={{ position:'absolute', top:14, left:'50%', transform:'translateX(-50%)', zIndex:40, display:'flex', alignItems:'center', gap:8, background:'white', border:BORDER, borderRadius:20, padding:'8px 16px', fontSize:12, color:C.navy, fontWeight:600, boxShadow:'0 2px 10px rgba(0,0,0,.1)' }}>
-            <Spinner size={13}/> Loading routes…
-          </div>
-        )}
-
-        {mapsReady && !loadingReport && selectedMapVehicles.length === 0 && (
-          <div style={{ position:'absolute', top:14, left:46, background:'white', border:BORDER, borderRadius:8, padding:'8px 12px', fontSize:12, color:C.muted, boxShadow:'0 2px 8px rgba(0,0,0,.08)' }}>
-            Tick a vehicle on the left to see its route
-          </div>
-        )}
-        {mapsReady && !loadingReport && selectedMapVehicles.length > 0 && !anyRouteData && (
-          <div style={{ position:'absolute', top:14, left:46, right:14, background:'white', border:BORDER, borderRadius:8, padding:'10px 14px', fontSize:12.5, color:C.navy, boxShadow:'0 2px 8px rgba(0,0,0,.08)' }}>
-            No GPS history found for the selected vehicle(s) in this date range — try a wider range.
-          </div>
-        )}
-      </div>
-
-      <style>{`@keyframes kvh-spin { to { transform: rotate(360deg) } }`}</style>
+      {showModal && <ReportModal vehicles={vehicles} onClose={() => setShowModal(false)} onSave={addReport}/>}
+      {viewing   && <ReportViewer report={viewing} vehicles={vehicles} onClose={() => setViewing(null)}/>}
     </div>
   )
 }
