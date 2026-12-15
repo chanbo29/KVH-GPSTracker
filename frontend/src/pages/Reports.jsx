@@ -339,9 +339,8 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
     if (!open) return
     setPendingFrom(from); setPendingTo(to)
     const base = to || from || fmtDate(new Date())
-    let m = parseInt(base.slice(5, 7), 10) - 2
-    let y = parseInt(base.slice(0, 4), 10)
-    while (m < 0) { m += 12; y -= 1 }
+    const m = parseInt(base.slice(5, 7), 10) - 1
+    const y = parseInt(base.slice(0, 4), 10)
     setViewY(y); setViewM(m)
   }, [open]) // eslint-disable-line
 
