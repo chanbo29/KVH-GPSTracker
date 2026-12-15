@@ -314,6 +314,7 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
   const [hoverPill, setHoverPill] = useState(null)
   const [hoverNav,  setHoverNav]  = useState(null)
   const [hoverClose, setHoverClose] = useState(false)
+  const [editing, setEditing] = useState(null) // 'start' | 'end' | null — which box is being picked
   const btnRef  = useRef(null)
   const popRef  = useRef(null)
 
@@ -338,7 +339,7 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
   useEffect(() => {
     if (!open) return
-    setPendingFrom(from); setPendingTo(to)
+    setPendingFrom(from); setPendingTo(to); setEditing(null)
     const base = to || from || fmtDate(new Date())
     const m = parseInt(base.slice(5, 7), 10) - 1
     const y = parseInt(base.slice(0, 4), 10)
@@ -371,7 +372,18 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
   }
 
   const pick = iso => {
-    if (!pendingFrom || (pendingFrom && pendingTo)) { setPendingFrom(iso); setPendingTo(null); return }
+    if (editing === 'start') {
+      setPendingFrom(iso)
+      if (pendingTo && iso > pendingTo) setPendingTo(null)
+      setEditing('end')
+      return
+    }
+    if (editing === 'end') {
+      if (pendingFrom && iso < pendingFrom) { setPendingFrom(iso); setPendingTo(null) }
+      else { setPendingTo(iso); setEditing(null) }
+      return
+    }
+    if (!pendingFrom || (pendingFrom && pendingTo)) { setPendingFrom(iso); setPendingTo(null); setEditing('end'); return }
     const f = iso < pendingFrom ? iso : pendingFrom
     const t = iso < pendingFrom ? pendingFrom : iso
     setPendingFrom(f); setPendingTo(t)
@@ -379,8 +391,8 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
   const applyDates = (f, t) => { setPendingFrom(f); setPendingTo(t); onChange(f, t); setOpen(false) }
   const preset = (f, t) => applyDates(f, t)
-  const handleApply = () => { if (pendingFrom && pendingTo) { onChange(pendingFrom, pendingTo); setOpen(false) } }
-  const handleCancel = () => { setPendingFrom(from); setPendingTo(to); setOpen(false) }
+  const handleApply = () => { if (pendingFrom && pendingTo) { onChange(pendingFrom, pendingTo); setOpen(false); setEditing(null) } }
+  const handleCancel = () => { setPendingFrom(from); setPendingTo(to); setOpen(false); setEditing(null) }
 
   const todayIso = fmtDate(new Date())
   const rangeEnd = pendingTo || hover
@@ -468,13 +480,21 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
           <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12, padding:'16px 24px', borderTop:BORDER }}>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-              <div style={{ padding:'8px 14px', borderRadius:9, border:BORDER, background:C.bg, fontSize:12.5, fontWeight:600, color: pendingFrom ? C.navy : C.faint, minWidth:104, textAlign:'center' }}>
+              <button type="button" onClick={() => setEditing('start')}
+                style={{ padding:'8px 14px', borderRadius:9, cursor:'pointer',
+                  border: editing === 'start' ? `1.5px solid ${C.accent}` : BORDER,
+                  background: editing === 'start' ? C.accentL : C.bg,
+                  fontSize:12.5, fontWeight:600, color: pendingFrom ? C.navy : C.faint, minWidth:104, textAlign:'center' }}>
                 {pendingFrom || 'Start date'}
-              </div>
+              </button>
               <span style={{ color:C.faint }}>–</span>
-              <div style={{ padding:'8px 14px', borderRadius:9, border:BORDER, background:C.bg, fontSize:12.5, fontWeight:600, color: pendingTo ? C.navy : C.faint, minWidth:104, textAlign:'center' }}>
+              <button type="button" onClick={() => setEditing('end')}
+                style={{ padding:'8px 14px', borderRadius:9, cursor:'pointer',
+                  border: editing === 'end' ? `1.5px solid ${C.accent}` : BORDER,
+                  background: editing === 'end' ? C.accentL : C.bg,
+                  fontSize:12.5, fontWeight:600, color: pendingTo ? C.navy : C.faint, minWidth:104, textAlign:'center' }}>
                 {pendingTo || 'End date'}
-              </div>
+              </button>
             </div>
             <div style={{ display:'flex', gap:10 }}>
               <button type="button" onClick={handleCancel} style={{ padding:'9px 18px', borderRadius:9, border:BORDER, background:'white', color:C.navy, fontWeight:700, fontSize:12.5, cursor:'pointer' }}>Cancel</button>
