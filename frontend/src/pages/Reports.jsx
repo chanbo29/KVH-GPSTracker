@@ -235,6 +235,7 @@ function routeArrowIcon(color, heading = 0) {
 }
 
 const MONTH_SHORT     = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+const MONTH_FULL      = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const WEEKDAY_LABELS  = ['Su','Mo','Tu','We','Th','Fr','Sa']
 const WEEKDAY_NAMES   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
 const isoOf  = (y, m, d) => y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0')
@@ -318,10 +319,10 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
   const openPicker = () => {
     const r = btnRef.current.getBoundingClientRect()
-    // Keep the 420px-wide, ~520px-tall popover fully on screen even when
+    // Keep the 640px-wide, ~420px-tall popover fully on screen even when
     // the trigger sits near the right edge or bottom of a small window.
-    const left = Math.min(r.left, window.innerWidth - 436)
-    const top  = Math.min(r.bottom + 8, window.innerHeight - 520)
+    const left = Math.min(r.left, window.innerWidth - 656)
+    const top  = Math.min(r.bottom + 8, window.innerHeight - 440)
     setPos({ top: Math.max(8, top), left: Math.max(8, left) })
     setOpen(true)
   }
@@ -374,12 +375,12 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
     const f = iso < pendingFrom ? iso : pendingFrom
     const t = iso < pendingFrom ? pendingFrom : iso
     setPendingFrom(f); setPendingTo(t)
-    onChange(f, t)
-    setOpen(false)
   }
 
   const applyDates = (f, t) => { setPendingFrom(f); setPendingTo(t); onChange(f, t); setOpen(false) }
   const preset = (f, t) => applyDates(f, t)
+  const handleApply = () => { if (pendingFrom && pendingTo) { onChange(pendingFrom, pendingTo); setOpen(false) } }
+  const handleCancel = () => { setPendingFrom(from); setPendingTo(to); setOpen(false) }
 
   const todayIso = fmtDate(new Date())
   const rangeEnd = pendingTo || hover
@@ -390,39 +391,41 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
     const cells = Array(startWeekday).fill(null).concat(Array.from({ length: daysInMonth }, (_, i) => i + 1))
     return (
       <div style={{ flex:1 }}>
-        <div style={{ textAlign:'center', fontSize:13.5, fontWeight:700, color:C.navy, marginBottom:12 }}>{MONTH_SHORT[m]} {y}</div>
-        <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', marginBottom:4 }}>
-          {WEEKDAY_LABELS.map(w => <div key={w} style={{ textAlign:'center', fontSize:10.5, fontWeight:600, color:C.faint }}>{w}</div>)}
+        <div style={{ textAlign:'center', fontSize:14, fontWeight:700, color:C.navy, marginBottom:14 }}>{MONTH_FULL[m]} {y}</div>
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', marginBottom:6 }}>
+          {WEEKDAY_LABELS.map(w => <div key={w} style={{ textAlign:'center', fontSize:11, fontWeight:600, color:C.faint }}>{w}</div>)}
         </div>
         <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)' }}>
           {cells.map((d, i) => {
-            if (d == null) return <div key={i} style={{ height:42 }}/>
+            if (d == null) return <div key={i} style={{ height:38 }}/>
             const iso      = isoOf(y, m, d)
             const isFuture = iso > todayIso
             const isStart  = iso === pendingFrom
             const isEnd    = iso === pendingTo
             const inRange  = pendingFrom && rangeEnd && iso > (pendingFrom < rangeEnd ? pendingFrom : rangeEnd) && iso < (pendingFrom < rangeEnd ? rangeEnd : pendingFrom)
-            const isToday  = iso === todayIso
+            const isSelected = isStart || isEnd
+            const isHovered = hover === iso && !isFuture && !isSelected
             const hasData  = availableDays.has(iso)
             return (
-              <div key={i} style={{ position:'relative', height:42 }}
+              <div key={i} style={{ position:'relative', height:38 }}
                 onMouseEnter={() => !isFuture && setHover(iso)}>
                 {(inRange || ((isStart || isEnd) && pendingFrom && rangeEnd)) && (
-                  <div style={{ position:'absolute', top:5, bottom:5, left: isStart ? '50%' : 0, right: isEnd ? '50%' : 0, background:C.accentL }}/>
+                  <div style={{ position:'absolute', top:0, bottom:0, left: isStart ? '50%' : 0, right: isEnd ? '50%' : 0, background:C.bg }}/>
                 )}
                 <button disabled={isFuture} onClick={() => pick(iso)} title={hasData ? 'Data recorded' : undefined}
                   style={{
-                    position:'relative', zIndex:1, width:'100%', height:'100%', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'flex-start', gap:3, paddingTop:3,
+                    position:'relative', zIndex:1, width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center',
                     border:'none', cursor: isFuture ? 'default' : 'pointer', background:'transparent',
                   }}>
                   <span style={{
-                    display:'flex', alignItems:'center', justifyContent:'center', width:28, height:28, borderRadius:'50%',
-                    background: (isStart || isEnd) ? C.accent : 'transparent',
-                    color: isFuture ? C.faint : (isStart || isEnd) ? 'white' : C.navy,
-                    fontWeight: (isStart || isEnd || isToday) ? 700 : 400, fontSize:13,
-                    border: isToday && !isStart && !isEnd ? `1.5px solid ${C.accent}` : 'none',
-                  }}>{d}</span>
-                  <span style={{ width:6, height:6, borderRadius:'50%', background: hasData ? ((isStart || isEnd) ? 'white' : C.accent) : 'transparent' }}/>
+                    display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:2, width:32, height:32, borderRadius:'50%',
+                    background: isSelected ? C.navy : (isHovered ? C.bg : 'transparent'),
+                    color: isFuture ? C.faint : isSelected ? 'white' : C.navy,
+                    fontWeight: isSelected ? 700 : 400, fontSize:13,
+                  }}>
+                    {d}
+                    <span style={{ width:4, height:4, borderRadius:'50%', marginTop:-2, background: hasData ? (isSelected ? 'white' : C.faint) : 'transparent' }}/>
+                  </span>
                 </button>
               </div>
             )
@@ -448,22 +451,38 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
       {open && createPortal(
         <div ref={popRef} onMouseLeave={() => setHover(null)}
-          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:14, boxShadow:'0 16px 48px rgba(15,23,42,.2)', zIndex:10050, padding:'16px 18px 14px', width:280, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
+          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:14, boxShadow:'0 16px 48px rgba(15,23,42,.2)', zIndex:10050, width:640, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
 
-          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:4 }}>
-            <button type="button" onClick={() => shiftMonths(-1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
-              <ChevronLeft size={16}/>
+          <div style={{ display:'flex', alignItems:'flex-start', gap:0, padding:'20px 24px 8px' }}>
+            <button type="button" onClick={() => shiftMonths(-1)} style={{ width:28, height:28, marginTop:2, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, borderRadius:8, flexShrink:0 }}>
+              <ChevronLeft size={18}/>
             </button>
-            <div style={{ fontSize:11.5, color:C.faint }}>{pendingFrom && !pendingTo ? 'Pick an end date' : pendingFrom && pendingTo ? daysBetween(pendingFrom, pendingTo) + ' days' : 'Pick a start date'}</div>
-            <button type="button" onClick={() => shiftMonths(1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
-              <ChevronRight size={16}/>
+            <div style={{ display:'flex', gap:24, flex:1 }}>
+              {renderMonth(viewY, viewM)}
+              {renderMonth(nextY, nextM)}
+            </div>
+            <button type="button" onClick={() => shiftMonths(1)} style={{ width:28, height:28, marginTop:2, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, borderRadius:8, flexShrink:0 }}>
+              <ChevronRight size={18}/>
             </button>
           </div>
 
-          {renderMonth(viewY, viewM)}
-
-          <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginTop:12, paddingTop:12, borderTop:BORDER }}>
-            <button type="button" onClick={() => setOpen(false)} style={{ border:'none', background:'none', color:C.muted, fontSize:12.5, fontWeight:600, cursor:'pointer' }}>Close</button>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12, padding:'16px 24px', borderTop:BORDER }}>
+            <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+              <div style={{ padding:'8px 14px', borderRadius:9, border:BORDER, background:C.bg, fontSize:12.5, fontWeight:600, color: pendingFrom ? C.navy : C.faint, minWidth:104, textAlign:'center' }}>
+                {pendingFrom || 'Start date'}
+              </div>
+              <span style={{ color:C.faint }}>–</span>
+              <div style={{ padding:'8px 14px', borderRadius:9, border:BORDER, background:C.bg, fontSize:12.5, fontWeight:600, color: pendingTo ? C.navy : C.faint, minWidth:104, textAlign:'center' }}>
+                {pendingTo || 'End date'}
+              </div>
+            </div>
+            <div style={{ display:'flex', gap:10 }}>
+              <button type="button" onClick={handleCancel} style={{ padding:'9px 18px', borderRadius:9, border:BORDER, background:'white', color:C.navy, fontWeight:700, fontSize:12.5, cursor:'pointer' }}>Cancel</button>
+              <button type="button" onClick={handleApply} disabled={!(pendingFrom && pendingTo)}
+                style={{ padding:'9px 18px', borderRadius:9, border:'none', background: (pendingFrom && pendingTo) ? C.navy : C.border, color:'white', fontWeight:700, fontSize:12.5, cursor: (pendingFrom && pendingTo) ? 'pointer' : 'default' }}>
+                Apply
+              </button>
+            </div>
           </div>
         </div>,
         document.body
