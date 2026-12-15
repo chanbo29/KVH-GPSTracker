@@ -391,9 +391,9 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
     const cells = Array(startWeekday).fill(null).concat(Array.from({ length: daysInMonth }, (_, i) => i + 1))
     return (
       <div style={{ flex:1 }}>
-        <div style={{ textAlign:'center', fontSize:13.5, fontWeight:800, color:C.navy, marginBottom:12 }}>{MONTH_SHORT[m]} {y}</div>
+        <div style={{ textAlign:'center', fontSize:13.5, fontWeight:700, color:C.navy, marginBottom:12 }}>{MONTH_SHORT[m]} {y}</div>
         <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', marginBottom:4 }}>
-          {WEEKDAY_LABELS.map(w => <div key={w} style={{ textAlign:'center', fontSize:10.5, fontWeight:700, color:C.faint, letterSpacing:.2 }}>{w}</div>)}
+          {WEEKDAY_LABELS.map(w => <div key={w} style={{ textAlign:'center', fontSize:10.5, fontWeight:600, color:C.faint }}>{w}</div>)}
         </div>
         <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)' }}>
           {cells.map((d, i) => {
@@ -421,9 +421,7 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
                     background: (isStart || isEnd) ? C.accent : 'transparent',
                     color: isFuture ? C.faint : (isStart || isEnd) ? 'white' : C.navy,
                     fontWeight: (isStart || isEnd || isToday) ? 700 : 400, fontSize:13,
-                    boxShadow: (isStart || isEnd) ? `0 2px 8px ${C.accent}40` : 'none',
                     border: isToday && !isStart && !isEnd ? `1.5px solid ${C.accent}` : 'none',
-                    transition:'background .1s',
                   }}>{d}</span>
                   <span style={{ width:6, height:6, borderRadius:'50%', background: hasData ? ((isStart || isEnd) ? 'white' : C.accent) : 'transparent' }}/>
                 </button>
@@ -451,23 +449,7 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
       {open && createPortal(
         <div ref={popRef} onMouseLeave={() => setHover(null)}
-          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:20, border:`1px solid ${C.border}`, boxShadow:'0 24px 64px rgba(15,23,42,.28), 0 2px 8px rgba(15,23,42,.08)', zIndex:10050, width:440, maxHeight:'calc(100vh - 32px)', overflow:'hidden', display:'flex', flexDirection:'column' }}>
-
-          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'16px 20px', background:C.accentL, borderBottom:`1px solid ${C.accentB}` }}>
-            <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-              <div style={{ width:30, height:30, borderRadius:9, background:C.accent, display:'flex', alignItems:'center', justifyContent:'center', boxShadow:`0 3px 10px ${C.accent}55` }}>
-                <Calendar size={15} color="white"/>
-              </div>
-              <div style={{ fontSize:15, fontWeight:800, color:C.navy }}>Select date range</div>
-            </div>
-            <button type="button" onClick={() => setOpen(false)}
-              onMouseEnter={() => setHoverClose(true)} onMouseLeave={() => setHoverClose(false)}
-              style={{ width:28, height:28, border:'none', background: hoverClose ? 'white' : 'transparent', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.accent, borderRadius:8, transition:'background .12s' }}>
-              <X size={15}/>
-            </button>
-          </div>
-
-          <div style={{ padding:'16px 20px 0', overflowY:'auto' }}>
+          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:14, boxShadow:'0 16px 48px rgba(15,23,42,.2)', zIndex:10050, padding:'18px 20px 16px', width:420, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
 
           <div style={{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap' }}>
             {(() => {
@@ -486,17 +468,14 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
               ]
             })().map(([label, [f, t]]) => {
               const active = pendingFrom === f && pendingTo === t
-              const hovered = hoverPill === label
               return (
                 <button key={label} type="button" onClick={() => preset(f, t)}
-                  onMouseEnter={() => setHoverPill(label)} onMouseLeave={() => setHoverPill(null)}
                   style={{
-                    padding:'7px 13px', borderRadius:20,
-                    border: active ? 'none' : (hovered ? `1px solid ${C.accentB}` : BORDER),
-                    background: active ? C.accent : (hovered ? C.accentL : 'white'),
-                    color: active ? 'white' : (hovered ? C.accent : C.mid),
-                    boxShadow: active ? `0 3px 10px ${C.accent}45` : 'none',
-                    fontSize:11.5, fontWeight:700, cursor:'pointer', transition:'all .12s',
+                    padding:'6px 10px', borderRadius:20,
+                    border: active ? `1px solid ${C.accentB}` : BORDER,
+                    background: active ? C.accentL : C.bg,
+                    color: active ? C.accent : C.muted,
+                    fontSize:11, fontWeight:600, cursor:'pointer',
                   }}>
                   {label}
                 </button>
@@ -504,29 +483,23 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
             })}
           </div>
 
-          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:10, background:C.bg, borderRadius:10, padding:'6px 8px' }}>
-            <button type="button" onClick={() => shiftMonths(-1)}
-              onMouseEnter={() => setHoverNav('prev')} onMouseLeave={() => setHoverNav(null)}
-              style={{ width:28, height:28, border:'none', background: hoverNav === 'prev' ? 'white' : 'none', boxShadow: hoverNav === 'prev' ? '0 1px 4px rgba(15,23,42,.12)' : 'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color: hoverNav === 'prev' ? C.accent : C.muted, borderRadius:8, transition:'all .12s' }}>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:4 }}>
+            <button type="button" onClick={() => shiftMonths(-1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
               <ChevronLeft size={16}/>
             </button>
-            <div style={{ fontSize:12, fontWeight:700, color:C.navy }}>{pendingFrom && !pendingTo ? 'Pick an end date' : pendingFrom && pendingTo ? daysBetween(pendingFrom, pendingTo) + ' days selected' : 'Pick a start date'}</div>
-            <button type="button" onClick={() => shiftMonths(1)}
-              onMouseEnter={() => setHoverNav('next')} onMouseLeave={() => setHoverNav(null)}
-              style={{ width:28, height:28, border:'none', background: hoverNav === 'next' ? 'white' : 'none', boxShadow: hoverNav === 'next' ? '0 1px 4px rgba(15,23,42,.12)' : 'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color: hoverNav === 'next' ? C.accent : C.muted, borderRadius:8, transition:'all .12s' }}>
+            <div style={{ fontSize:11.5, color:C.faint }}>{pendingFrom && !pendingTo ? 'Pick an end date' : pendingFrom && pendingTo ? daysBetween(pendingFrom, pendingTo) + ' days' : 'Pick a start date'}</div>
+            <button type="button" onClick={() => shiftMonths(1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
               <ChevronRight size={16}/>
             </button>
           </div>
 
-          <div style={{ display:'flex', gap:20 }}>
+          <div style={{ display:'flex', gap:18 }}>
             {renderMonth(viewY, viewM)}
             {renderMonth(nextY, nextM)}
           </div>
 
-          </div>
-
-          <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', padding:'14px 20px', borderTop:BORDER, background:C.bg }}>
-            <button type="button" onClick={() => setOpen(false)} style={{ padding:'9px 20px', borderRadius:9, border:'none', background:C.accent, color:'white', fontWeight:700, fontSize:12.5, cursor:'pointer', boxShadow:`0 3px 10px ${C.accent}40` }}>Done</button>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginTop:14, paddingTop:14, borderTop:BORDER }}>
+            <button type="button" onClick={() => setOpen(false)} style={{ border:'none', background:'none', color:C.muted, fontSize:12.5, fontWeight:600, cursor:'pointer' }}>Close</button>
           </div>
         </div>,
         document.body
