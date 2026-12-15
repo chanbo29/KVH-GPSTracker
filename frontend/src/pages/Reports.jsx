@@ -449,39 +449,7 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
       {open && createPortal(
         <div ref={popRef} onMouseLeave={() => setHover(null)}
-          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:14, boxShadow:'0 16px 48px rgba(15,23,42,.2)', zIndex:10050, padding:'18px 20px 16px', width:420, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
-
-          <div style={{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap' }}>
-            {(() => {
-              const today = new Date()
-              const d = n => { const x = new Date(today); x.setDate(x.getDate() - n); return fmtDate(x) }
-              const monthStart = new Date(today.getFullYear(), today.getMonth(), 1)
-              const lastMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1)
-              const lastMonthEnd   = new Date(today.getFullYear(), today.getMonth(), 0)
-              return [
-                ['Today',      [d(0), d(0)]],
-                ['Yesterday',  [d(1), d(1)]],
-                ['Last 7 days',[d(6), d(0)]],
-                ['Last 30 days',[d(29), d(0)]],
-                ['This month', [fmtDate(monthStart), d(0)]],
-                ['Last month', [fmtDate(lastMonthStart), fmtDate(lastMonthEnd)]],
-              ]
-            })().map(([label, [f, t]]) => {
-              const active = pendingFrom === f && pendingTo === t
-              return (
-                <button key={label} type="button" onClick={() => preset(f, t)}
-                  style={{
-                    padding:'6px 10px', borderRadius:20,
-                    border: active ? `1px solid ${C.accentB}` : BORDER,
-                    background: active ? C.accentL : C.bg,
-                    color: active ? C.accent : C.muted,
-                    fontSize:11, fontWeight:600, cursor:'pointer',
-                  }}>
-                  {label}
-                </button>
-              )
-            })}
-          </div>
+          style={{ position:'fixed', top:pos.top, left:pos.left, background:'white', borderRadius:14, boxShadow:'0 16px 48px rgba(15,23,42,.2)', zIndex:10050, padding:'16px 18px 14px', width:280, maxHeight:'calc(100vh - 32px)', overflowY:'auto' }}>
 
           <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:4 }}>
             <button type="button" onClick={() => shiftMonths(-1)} style={{ width:26, height:26, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.faint, borderRadius:8 }}>
@@ -493,12 +461,9 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
             </button>
           </div>
 
-          <div style={{ display:'flex', gap:18 }}>
-            {renderMonth(viewY, viewM)}
-            {renderMonth(nextY, nextM)}
-          </div>
+          {renderMonth(viewY, viewM)}
 
-          <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginTop:14, paddingTop:14, borderTop:BORDER }}>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginTop:12, paddingTop:12, borderTop:BORDER }}>
             <button type="button" onClick={() => setOpen(false)} style={{ border:'none', background:'none', color:C.muted, fontSize:12.5, fontWeight:600, cursor:'pointer' }}>Close</button>
           </div>
         </div>,
