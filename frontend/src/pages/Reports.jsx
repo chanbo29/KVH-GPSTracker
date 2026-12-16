@@ -698,6 +698,94 @@ const fieldLabel = { fontSize:11.5, fontWeight:700, color:C.muted, marginBottom:
 const selectStyle = { width:'100%', padding:'9px 11px', border:BORDER, borderRadius:8, background:'white', fontSize:12.5, color:C.navy, fontWeight:600, cursor:'pointer' }
 const inputStyle  = { width:'100%', padding:'9px 11px', border:BORDER, borderRadius:8, background:'white', fontSize:12.5, color:C.navy, outline:'none', boxSizing:'border-box' }
 
+// Custom dropdown for the "Type" field — a plain <select> can't support a
+// right-click, so this renders the options itself. Right-clicking a
+// user-created type (not the two built-ins, not "+ Create new type…")
+// opens a small delete confirmation instead of a browser context menu.
+function TypeDropdown({ value, label, options, customKeys, onSelect, onDeleteType }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos]   = useState({ top:0, left:0, width:0 })
+  const [deleteTarget, setDeleteTarget] = useState(null) // { key, label } | null
+  const btnRef = useRef(null)
+  const popRef = useRef(null)
+
+  const openList = () => {
+    const r = btnRef.current.getBoundingClientRect()
+    setPos({ top: r.bottom + 4, left: r.left, width: r.width })
+    setOpen(true)
+  }
+
+  useEffect(() => {
+    const onClickOutside = e => {
+      if (btnRef.current?.contains(e.target)) return
+      if (popRef.current && !popRef.current.contains(e.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onClickOutside)
+    return () => document.removeEventListener('mousedown', onClickOutside)
+  }, [])
+
+  return (
+    <div style={{ position:'relative' }}>
+      <button type="button" ref={btnRef} onClick={() => open ? setOpen(false) : openList()}
+        style={{ ...selectStyle, display:'flex', alignItems:'center', justifyContent:'space-between', textAlign:'left' }}>
+        <span>{label}</span>
+        <ChevronDown size={14} color={C.muted}/>
+      </button>
+
+      {open && createPortal(
+        <div ref={popRef}
+          style={{ position:'fixed', top:pos.top, left:pos.left, width:pos.width, minWidth:220, background:'white', border:BORDER, borderRadius:10, boxShadow:'0 12px 32px rgba(15,23,42,.18)', zIndex:10050, padding:6, maxHeight:320, overflowY:'auto' }}>
+          {options.map(opt => {
+            const isCustom = customKeys.has(opt.key)
+            const active = opt.key === value
+            return (
+              <div key={opt.key}
+                onClick={() => { onSelect(opt.key); setOpen(false) }}
+                onContextMenu={e => {
+                  if (!isCustom) return
+                  e.preventDefault()
+                  setDeleteTarget({ key: opt.key, label: opt.label })
+                }}
+                style={{
+                  display:'flex', alignItems:'center', justifyContent:'space-between', gap:8,
+                  padding:'8px 10px', borderRadius:7, cursor:'pointer', fontSize:12.5, fontWeight: active ? 700 : 600,
+                  background: active ? C.accent : 'transparent', color: active ? 'white' : C.navy,
+                }}>
+                <span>{opt.label}</span>
+                {isCustom && <span style={{ fontSize:10, fontWeight:600, color: active ? 'rgba(255,255,255,.8)' : C.faint }}>Right-click to delete</span>}
+              </div>
+            )
+          })}
+        </div>,
+        document.body
+      )}
+
+      {deleteTarget && createPortal(
+        <div style={{ position:'fixed', inset:0, background:'rgba(15,23,42,.45)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:10060 }}
+          onClick={() => setDeleteTarget(null)}>
+          <div onClick={e => e.stopPropagation()}
+            style={{ background:'white', borderRadius:14, padding:24, width:360, maxWidth:'90vw', boxShadow:'0 20px 56px rgba(15,23,42,.3)' }}>
+            <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:10 }}>
+              <div style={{ width:36, height:36, borderRadius:999, background:'#FEE2E2', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                <Trash2 size={17} color={C.red}/>
+              </div>
+              <div style={{ fontSize:15, fontWeight:800, color:C.navy }}>Delete report type?</div>
+            </div>
+            <div style={{ fontSize:13, color:C.muted, lineHeight:1.5, marginBottom:20 }}>
+              "{deleteTarget.label}" will be removed from the type list. This can't be undone.
+            </div>
+            <div style={{ display:'flex', justifyContent:'flex-end', gap:10 }}>
+              <button onClick={() => setDeleteTarget(null)} style={{ padding:'9px 18px', borderRadius:9, border:BORDER, background:'white', color:C.navy, fontWeight:700, fontSize:12.5, cursor:'pointer' }}>Cancel</button>
+              <button onClick={() => { onDeleteType(deleteTarget.key); setDeleteTarget(null) }} style={{ padding:'9px 18px', borderRadius:9, border:'none', background:C.red, color:'white', fontWeight:700, fontSize:12.5, cursor:'pointer' }}>Delete</button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  )
+}
+
 /* ── "+" creation modal — matches the reference "Report" dialog ──── */
 function ReportModal({ vehicles, onClose, onSave }) {
   const [title, setTitle]       = useState('')
@@ -794,12 +882,24 @@ function ReportModal({ vehicles, onClose, onSave }) {
             <div style={{ flex:1 }}>
               <label style={fieldLabel}>Type</label>
               {!addingType ? (
-                <select value={type} onChange={e => e.target.value === '__new__' ? setAddingType(true) : setType(e.target.value)} style={selectStyle}>
-                  <option value="general">General information</option>
-                  <option value="route">Route / Trips</option>
-                  {customTypes.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
-                  <option value="__new__">+ Create new type…</option>
-                </select>
+                <TypeDropdown
+                  value={type}
+                  label={typeLabel}
+                  options={[
+                    { key:'general', label:'General information' },
+                    { key:'route', label:'Route / Trips' },
+                    ...customTypes.map(t => ({ key:t.key, label:t.label })),
+                    { key:'__new__', label:'+ Create new type…' },
+                  ]}
+                  customKeys={new Set(customTypes.map(t => t.key))}
+                  onSelect={key => key === '__new__' ? setAddingType(true) : setType(key)}
+                  onDeleteType={key => {
+                    const next = customTypes.filter(t => t.key !== key)
+                    setCustomTypes(next)
+                    saveCustomTypes(next)
+                    if (type === key) { setType('general'); setColumns(DEFAULT_COLUMNS) }
+                  }}
+                />
               ) : (
                 <div style={{ border:BORDER, borderRadius:10, padding:12 }}>
                   <div style={{ display:'flex', gap:6, marginBottom:10 }}>
