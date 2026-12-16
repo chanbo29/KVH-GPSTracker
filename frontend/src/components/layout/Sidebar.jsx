@@ -134,7 +134,7 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
           <Icon size={15} color={isActive ? ACCENT_DARK : (hover ? C.mid : C.faint)} style={{ transition: `color .15s ${EASE}` }} />
         </div>
         <FadeLabel collapsed={collapsed} style={{ flex: collapsed ? 'none' : 1 }}>
-          <span style={{ color: isActive ? C.navy : (hover ? ACCENT : C.muted), fontSize:13, fontWeight: isActive ? 600 : 400, transition: `color .15s ${EASE}` }}>
+          <span style={{ color: hover && !isActive ? ACCENT : '#1E3A8A', fontSize:13, fontWeight:700, transition: `color .15s ${EASE}` }}>
             {label}
           </span>
         </FadeLabel>
