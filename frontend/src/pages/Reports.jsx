@@ -752,7 +752,6 @@ function TypeDropdown({ value, label, options, customKeys, onSelect, onDeleteTyp
                   background: active ? C.accent : 'transparent', color: active ? 'white' : C.navy,
                 }}>
                 <span>{opt.label}</span>
-                {isCustom && <span style={{ fontSize:10, fontWeight:600, color: active ? 'rgba(255,255,255,.8)' : C.faint }}>Right-click to delete</span>}
               </div>
             )
           })}
