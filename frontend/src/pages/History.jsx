@@ -19,33 +19,6 @@ import {
 
 const BORDER = '1px solid #E2E8F0'
 
-const MOCK_HISTORY = {
-  '865784056472668': {
-    '2026-09-10': [
-      { lat:11.5564, lng:104.9282, time:'07:30', speed:0,  event:'Start'     },
-      { lat:11.5580, lng:104.9300, time:'07:33', speed:28, event:''          },
-      { lat:11.5610, lng:104.9330, time:'07:38', speed:52, event:''          },
-      { lat:11.5640, lng:104.9360, time:'07:43', speed:68, event:'Overspeed' },
-      { lat:11.5660, lng:104.9400, time:'07:48', speed:55, event:''          },
-      { lat:11.5680, lng:104.9430, time:'07:53', speed:42, event:''          },
-      { lat:11.5700, lng:104.9460, time:'07:58', speed:0,  event:'Stop'      },
-      { lat:11.5700, lng:104.9460, time:'08:10', speed:0,  event:''          },
-      { lat:11.5720, lng:104.9480, time:'08:15', speed:35, event:'Start'     },
-      { lat:11.5750, lng:104.9510, time:'08:20', speed:48, event:''          },
-      { lat:11.5780, lng:104.9540, time:'08:25', speed:61, event:''          },
-      { lat:11.5800, lng:104.9560, time:'08:30', speed:0,  event:'Stop'      },
-    ],
-    '2026-09-09': [
-      { lat:11.5564, lng:104.9282, time:'13:00', speed:0,  event:'Start' },
-      { lat:11.5540, lng:104.9250, time:'13:05', speed:38, event:''      },
-      { lat:11.5510, lng:104.9220, time:'13:10', speed:52, event:''      },
-      { lat:11.5490, lng:104.9200, time:'13:15', speed:45, event:''      },
-      { lat:11.5470, lng:104.9180, time:'13:20', speed:60, event:''      },
-      { lat:11.5450, lng:104.9160, time:'13:25', speed:0,  event:'Stop'  },
-    ],
-  },
-}
-
 const SPEEDS = [1, 2, 4, 8]
 
 // ── Compass bearing from point a to point b, in degrees (0 = north) ────

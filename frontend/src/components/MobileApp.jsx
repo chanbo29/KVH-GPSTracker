@@ -1284,12 +1284,6 @@ function ReportsScreen({ onBack }) {
 /* ════════════════════════════════════════════════════════════
    HISTORY PLAYBACK
 ════════════════════════════════════════════════════════════ */
-const MOCK = { '865784056472668': { '2026-09-10': [
-  {lat:11.5564,lng:104.9282,time:'07:30',speed:0},{lat:11.5580,lng:104.9300,time:'07:35',speed:45},
-  {lat:11.5610,lng:104.9330,time:'07:40',speed:62},{lat:11.5640,lng:104.9360,time:'07:45',speed:55},
-  {lat:11.5660,lng:104.9400,time:'07:50',speed:70},{lat:11.5700,lng:104.9440,time:'08:00',speed:0},
-]}}
-
 // Great-circle bearing from a to b, in degrees (0-360) — used to rotate the
 // playback marker to face the direction of travel.
 function bearing(a, b) {
