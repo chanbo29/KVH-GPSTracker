@@ -706,6 +706,7 @@ function TypeDropdown({ value, label, options, customKeys, onSelect, onDeleteTyp
   const [open, setOpen] = useState(false)
   const [pos, setPos]   = useState({ top:0, left:0, width:0 })
   const [deleteTarget, setDeleteTarget] = useState(null) // { key, label } | null
+  const [hoverKey, setHoverKey] = useState(null)
   const btnRef = useRef(null)
   const popRef = useRef(null)
 
@@ -729,33 +730,48 @@ function TypeDropdown({ value, label, options, customKeys, onSelect, onDeleteTyp
       <button type="button" ref={btnRef} onClick={() => open ? setOpen(false) : openList()}
         style={{ ...selectStyle, display:'flex', alignItems:'center', justifyContent:'space-between', textAlign:'left' }}>
         <span>{label}</span>
-        <ChevronDown size={14} color={C.muted}/>
+        <ChevronDown size={14} color={C.muted} style={{ transition:'transform .15s', transform: open ? 'rotate(180deg)' : 'none' }}/>
       </button>
 
       {open && createPortal(
-        <div ref={popRef}
-          style={{ position:'fixed', top:pos.top, left:pos.left, width:pos.width, minWidth:220, background:'white', border:BORDER, borderRadius:10, boxShadow:'0 12px 32px rgba(15,23,42,.18)', zIndex:10050, padding:6, maxHeight:320, overflowY:'auto' }}>
-          {options.map(opt => {
-            const isCustom = customKeys.has(opt.key)
-            const active = opt.key === value
-            return (
-              <div key={opt.key}
-                onClick={() => { onSelect(opt.key); setOpen(false) }}
-                onContextMenu={e => {
-                  if (!isCustom) return
-                  e.preventDefault()
-                  setDeleteTarget({ key: opt.key, label: opt.label })
-                }}
-                style={{
-                  display:'flex', alignItems:'center', justifyContent:'space-between', gap:8,
-                  padding:'8px 10px', borderRadius:7, cursor:'pointer', fontSize:12.5, fontWeight: active ? 700 : 600,
-                  background: active ? C.accent : 'transparent', color: active ? 'white' : C.navy,
-                }}>
-                <span>{opt.label}</span>
-              </div>
-            )
-          })}
-        </div>,
+        <>
+          <style>{`
+            @keyframes kvhTypeDropdownIn {
+              from { opacity:0; transform:translateY(-6px) scale(.98); }
+              to   { opacity:1; transform:translateY(0) scale(1); }
+            }
+          `}</style>
+          <div ref={popRef}
+            style={{
+              position:'fixed', top:pos.top, left:pos.left, width:pos.width, minWidth:220, background:'white', border:BORDER, borderRadius:10,
+              boxShadow:'0 12px 32px rgba(15,23,42,.18)', zIndex:10050, padding:6, maxHeight:320, overflowY:'auto',
+              transformOrigin:'top center', animation:'kvhTypeDropdownIn 150ms cubic-bezier(.16,1,.3,1)',
+            }}>
+            {options.map(opt => {
+              const isCustom = customKeys.has(opt.key)
+              const active = opt.key === value
+              const hovered = hoverKey === opt.key && !active
+              return (
+                <div key={opt.key}
+                  onClick={() => { onSelect(opt.key); setOpen(false) }}
+                  onMouseEnter={() => setHoverKey(opt.key)} onMouseLeave={() => setHoverKey(null)}
+                  onContextMenu={e => {
+                    if (!isCustom) return
+                    e.preventDefault()
+                    setDeleteTarget({ key: opt.key, label: opt.label })
+                  }}
+                  style={{
+                    display:'flex', alignItems:'center', justifyContent:'space-between', gap:8,
+                    padding:'8px 10px', borderRadius:7, cursor:'pointer', fontSize:12.5, fontWeight: active ? 700 : 600,
+                    background: active ? C.accent : (hovered ? C.bg : 'transparent'), color: active ? 'white' : C.navy,
+                    transition:'background .1s',
+                  }}>
+                  <span>{opt.label}</span>
+                </div>
+              )
+            })}
+          </div>
+        </>,
         document.body
       )}
 
