@@ -292,9 +292,9 @@ const COLUMN_DEFS = [
   { key: 'maxSpeed',     label: 'Top speed (km/h)' },
   { key: 'avgSpeed',     label: 'Average speed (km/h)' },
   { key: 'overLimit',    label: 'Overspeed count' }, // only offered when a speed limit is set
-  { key: 'engineHours',  label: 'Engine hours' },
-  { key: 'engineWork',   label: 'Engine work' },
-  { key: 'engineIdle',   label: 'Engine idle' },
+  { key: 'engineHours',  label: 'Engine hours (est.)' },
+  { key: 'engineWork',   label: 'Engine work (est.)' },
+  { key: 'engineIdle',   label: 'Engine idle (est.)' },
 ]
 const DEFAULT_COLUMNS = COLUMN_DEFS.map(c => c.key).filter(k => k !== 'overLimit')
 
@@ -932,6 +932,12 @@ function ReportModal({ vehicles, onClose, onSave }) {
                       </label>
                     ))}
                   </div>
+                  {newTypeColumns.some(k => k.startsWith('engine')) && (
+                    <div style={{ fontSize:11, color:C.muted, lineHeight:1.5, marginBottom:10 }}>
+                      Engine hours/work/idle are estimated from GPS movement gaps, not a direct
+                      engine signal — the devices don't report ignition state.
+                    </div>
+                  )}
                   <Btn onClick={addCustomType} style={{ width:'100%', justifyContent:'center' }}>Add type</Btn>
                 </div>
               )}
