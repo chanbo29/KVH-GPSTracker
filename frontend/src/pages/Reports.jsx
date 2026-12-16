@@ -315,6 +315,8 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
   const [hoverNav,  setHoverNav]  = useState(null)
   const [hoverClose, setHoverClose] = useState(false)
   const [editing, setEditing] = useState(null) // 'start' | 'end' | null — which box is being picked
+  const [yearPickerOpen, setYearPickerOpen] = useState(false)
+  const [yearPageStart, setYearPageStart] = useState(() => parseInt((from || fmtDate(new Date())).slice(0, 4), 10) - 5)
   const btnRef  = useRef(null)
   const popRef  = useRef(null)
 
@@ -339,7 +341,7 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
 
   useEffect(() => {
     if (!open) return
-    setPendingFrom(from); setPendingTo(to); setEditing(null)
+    setPendingFrom(from); setPendingTo(to); setEditing(null); setYearPickerOpen(false)
     const base = to || from || fmtDate(new Date())
     const m = parseInt(base.slice(5, 7), 10) - 1
     const y = parseInt(base.slice(0, 4), 10)
@@ -368,7 +370,7 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
     let m = viewM + delta, y = viewY
     while (m < 0)  { m += 12; y -= 1 }
     while (m > 11) { m -= 12; y += 1 }
-    setViewM(m); setViewY(y)
+    setViewM(m); setViewY(y); setYearPickerOpen(false)
   }
 
   const pick = iso => {
@@ -397,13 +399,45 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
   const todayIso = fmtDate(new Date())
   const rangeEnd = pendingTo || hover
 
-  const renderMonth = (y, m) => {
+  const renderMonth = (y, m, withYearPicker) => {
     const startWeekday = new Date(y, m, 1).getDay()
     const daysInMonth  = new Date(y, m + 1, 0).getDate()
     const cells = Array(startWeekday).fill(null).concat(Array.from({ length: daysInMonth }, (_, i) => i + 1))
     return (
       <div style={{ flex:1 }}>
-        <div style={{ textAlign:'center', fontSize:14, fontWeight:700, color:C.navy, marginBottom:14 }}>{MONTH_FULL[m]} {y}</div>
+        <div style={{ textAlign:'center', fontSize:14, fontWeight:700, color:C.navy, marginBottom:14, display:'flex', alignItems:'center', justifyContent:'center', gap:6, position:'relative' }}>
+          <span>{MONTH_FULL[m]}</span>
+          {withYearPicker ? (
+            <button type="button"
+              onClick={() => { setYearPageStart(y - 5); setYearPickerOpen(o => !o) }}
+              style={{ border:'none', background: yearPickerOpen ? C.bg : 'transparent', color:C.navy, fontWeight:700, fontSize:14, cursor:'pointer', padding:'2px 7px', borderRadius:7 }}>
+              {y}
+            </button>
+          ) : <span>{y}</span>}
+
+          {withYearPicker && yearPickerOpen && (
+            <div style={{ position:'absolute', top:'100%', left:'50%', transform:'translateX(-50%)', marginTop:6, background:'white', border:BORDER, borderRadius:10, boxShadow:'0 12px 32px rgba(15,23,42,.18)', padding:10, zIndex:20, width:200 }}>
+              <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:8 }}>
+                <button type="button" onClick={() => setYearPageStart(p => p - 12)} style={{ border:'none', background:'none', cursor:'pointer', color:C.muted, display:'flex', padding:4, borderRadius:6 }}><ChevronLeft size={14}/></button>
+                <div style={{ fontSize:11, fontWeight:600, color:C.faint }}>{yearPageStart}–{yearPageStart + 11}</div>
+                <button type="button" onClick={() => setYearPageStart(p => p + 12)} style={{ border:'none', background:'none', cursor:'pointer', color:C.muted, display:'flex', padding:4, borderRadius:6 }}><ChevronRight size={14}/></button>
+              </div>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:6 }}>
+                {Array.from({ length: 12 }, (_, i) => yearPageStart + i).map(yr => (
+                  <button key={yr} type="button" onClick={() => { setViewY(yr); setYearPickerOpen(false) }}
+                    style={{
+                      padding:'7px 0', borderRadius:7, fontSize:12, fontWeight:600, cursor:'pointer',
+                      border: yr === y ? 'none' : BORDER,
+                      background: yr === y ? C.navy : 'white',
+                      color: yr === y ? 'white' : C.navy,
+                    }}>
+                    {yr}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
         <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', marginBottom:6 }}>
           {WEEKDAY_LABELS.map(w => <div key={w} style={{ textAlign:'center', fontSize:11, fontWeight:600, color:C.faint }}>{w}</div>)}
         </div>
@@ -470,8 +504,8 @@ function RangeDatePicker({ from, to, onChange, imeis = [] }) {
               <ChevronLeft size={18}/>
             </button>
             <div style={{ display:'flex', gap:24, flex:1 }}>
-              {renderMonth(viewY, viewM)}
-              {renderMonth(nextY, nextM)}
+              {renderMonth(viewY, viewM, true)}
+              {renderMonth(nextY, nextM, false)}
             </div>
             <button type="button" onClick={() => shiftMonths(1)} style={{ width:28, height:28, marginTop:2, border:'none', background:'none', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, borderRadius:8, flexShrink:0 }}>
               <ChevronRight size={18}/>
