@@ -65,6 +65,13 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
   // so it always shows fully — never clipped by the sidebar's own overflow:hidden.
   const [tip, setTip] = useState(null) // { label, top, left } | null
 
+  // A click can navigate and swap out the hovered button's underlying page
+  // without ever firing its mouseleave (the element just gets replaced), which
+  // left the old tooltip floating with a stale label next to the new active
+  // item. Clearing it on every page change guarantees it never lies about
+  // which icon is which.
+  useEffect(() => { setTip(null) }, [currentPage])
+
   useEffect(() => { const id = setTimeout(() => setMounted(true), 10); return () => clearTimeout(id) }, [])
 
   const showTip = (e, label) => {
@@ -108,7 +115,7 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
     const bg = isActive ? (hover ? ACCENT_TINT_H : ACCENT_TINT) : (hover ? HOVER_BG : 'transparent')
     return (
       <button
-        onClick={() => onNav(id)}
+        onClick={() => { hideTip(); onNav(id) }}
         onMouseEnter={e => { setHover(true); showTip(e, label) }}
         onMouseLeave={() => { setHover(false); hideTip() }}
         style={{
