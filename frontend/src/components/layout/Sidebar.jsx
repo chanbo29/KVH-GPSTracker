@@ -6,15 +6,17 @@ import { t } from '../../constants/i18n.js'
 
 const EASE = 'cubic-bezier(.4,0,.2,1)'
 
-/* Console-style accent — a warm "beacon" amber instead of generic SaaS blue, so the
-   active state reads like a dispatch/ops console rather than a stock admin template. */
-const ACCENT        = '#F2A93B'
-const ACCENT_DARK   = '#1A1306'   // icon fill color sitting on top of the solid accent badge
-const ACCENT_TINT   = 'rgba(242,169,59,.12)'
-const ACCENT_TINT_H = 'rgba(242,169,59,.20)'
-const HAIRLINE      = 'rgba(255,255,255,.07)'
-const HOVER_BG       = 'rgba(255,255,255,.045)'
-const ONLINE         = '#34D399'
+/* Bright "Daylight Ops" theme — white sidebar, navy text, a single confident
+   blue accent (the same C.accent used across the rest of the app), so the
+   sidebar finally matches the light, blue-accented look of every other page
+   instead of sitting apart as a dark console. */
+const ACCENT        = C.accent        // '#2563EB'
+const ACCENT_DARK   = '#FFFFFF'       // icon color sitting on top of the solid accent badge
+const ACCENT_TINT   = '#EBF2FE'
+const ACCENT_TINT_H = '#DCE9FD'
+const HAIRLINE      = C.border
+const HOVER_BG       = '#F3F6FB'
+const ONLINE         = C.accent
 
 /* Group nav items by category so a 14-item list becomes 4 short, scannable groups. */
 /* Any id not listed here falls into "More" automatically, so nothing breaks if the */
@@ -120,19 +122,19 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
           position:'relative',
         }}
       >
-        {/* Active page gets a solid-filled icon badge (dark glyph on amber) instead of a
-            flat accent bar — reads as a selected console button, not a tinted list row. */}
+        {/* Active page gets a solid-filled blue icon badge instead of a flat accent
+            bar — reads as a selected button, not just a tinted list row. */}
         <div style={{
           width:28, height:28, borderRadius:7, flexShrink:0,
           display:'flex', alignItems:'center', justifyContent:'center',
           background: isActive ? ACCENT : 'transparent',
-          animation: isActive ? 'kvhBadgeGlow 2.4s ease-in-out infinite' : 'none',
-          transition: `background .18s ${EASE}`,
+          boxShadow: isActive ? '0 3px 10px rgba(37,99,235,.3)' : 'none',
+          transition: `background .18s ${EASE}, box-shadow .18s ${EASE}`,
         }}>
-          <Icon size={15} color={isActive ? ACCENT_DARK : (hover ? '#B8C3D6' : '#7E8CA3')} style={{ transition: `color .15s ${EASE}` }} />
+          <Icon size={15} color={isActive ? ACCENT_DARK : (hover ? C.mid : C.faint)} style={{ transition: `color .15s ${EASE}` }} />
         </div>
         <FadeLabel collapsed={collapsed} style={{ flex: collapsed ? 'none' : 1 }}>
-          <span style={{ color: isActive ? '#F8FAFC' : '#8B96A8', fontSize:13, fontWeight: isActive ? 600 : 400, transition: `color .15s ${EASE}` }}>
+          <span style={{ color: isActive ? C.navy : (hover ? ACCENT : C.muted), fontSize:13, fontWeight: isActive ? 600 : 400, transition: `color .15s ${EASE}` }}>
             {label}
           </span>
         </FadeLabel>
@@ -142,7 +144,7 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
           </span>
         )}
         {collapsed && id === 'alerts' && unread > 0 && (
-          <span style={{ position:'absolute', top:4, right:4, width:7, height:7, borderRadius:'50%', background:'#DC2626', border:'1.5px solid '+C.sidebar }}/>
+          <span style={{ position:'absolute', top:4, right:4, width:7, height:7, borderRadius:'50%', background:'#DC2626', border:'1.5px solid '+C.card }}/>
         )}
       </button>
     )
@@ -150,10 +152,10 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
 
   return (
     <div style={{ position:'relative', width: collapsed ? 72 : 240, minWidth: collapsed ? 72 : 240, flexShrink:0, zIndex:10, height:'100vh', transition: `width .24s ${EASE}, min-width .24s ${EASE}` }}>
-      <style>{`@keyframes kvhLivePulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.5)}70%{box-shadow:0 0 0 6px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}} @keyframes kvhBadgeGlow{0%,100%{box-shadow:0 2px 8px rgba(242,169,59,.35)}50%{box-shadow:0 3px 18px rgba(242,169,59,.65)}}`}</style>
+      <style>{`@keyframes kvhLivePulse{0%{box-shadow:0 0 0 0 rgba(37,99,235,.4)}70%{box-shadow:0 0 0 6px rgba(37,99,235,0)}100%{box-shadow:0 0 0 0 rgba(37,99,235,0)}}`}</style>
       <div style={{
         width:'100%', height:'100%',
-        background:`linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,0) 140px), ${C.sidebar}`,
+        background: C.card,
         display:'flex', flexDirection:'column', overflow:'hidden',
         borderRight:`1px solid ${HAIRLINE}`,
       }}>
@@ -173,7 +175,7 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
           opacity: collapsed ? 0 : 1,
           transition: `max-height .2s ${EASE}, opacity .15s ${EASE}`,
         }}>
-          <div style={{ textAlign:'left', color:'#5B6678', fontSize:10.5, fontWeight:500, letterSpacing:.3, padding:'0 18px 14px', whiteSpace:'nowrap' }}>
+          <div style={{ textAlign:'left', color:C.muted, fontSize:10.5, fontWeight:500, letterSpacing:.3, padding:'0 18px 14px', whiteSpace:'nowrap' }}>
             {t('sidebar.subtitle')}
           </div>
         </div>
@@ -195,7 +197,7 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
                 opacity: collapsed ? 0 : 1,
                 transition: `max-height .18s ${EASE}, opacity .13s ${EASE}`,
               }}>
-                <div style={{ padding:'0 10px 6px', color:'#5B6678', fontSize:10.5, fontWeight:600, letterSpacing:.4, whiteSpace:'nowrap' }}>
+                <div style={{ padding:'0 10px 6px', color:C.faint, fontSize:10.5, fontWeight:600, letterSpacing:.4, whiteSpace:'nowrap' }}>
                   {t(section.labelKey)}
                 </div>
               </div>
@@ -204,19 +206,19 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
           ))}
         </div>
 
-        {/* ── Live status strip — a dispatch-console signal that the fleet feed is up, ── */}
-        {/* ── grounding the sidebar in what this app actually does rather than decoration ── */}
+        {/* ── Live status strip — a signal that the fleet feed is up, grounding ── */}
+        {/* ── the sidebar in what this app actually does rather than decoration ── */}
         <div style={{ padding: collapsed ? '0 8px 10px' : '0 14px 10px', transition: `padding .24s ${EASE}` }}>
           <div style={{
             display:'flex', alignItems:'center', gap: collapsed ? 0 : 8,
             justifyContent: collapsed ? 'center' : 'flex-start',
-            background:'rgba(52,211,153,.07)', border:'1px solid rgba(52,211,153,.16)',
+            background:ACCENT_TINT, border:'1px solid #CFE0FB',
             borderRadius:9, padding: collapsed ? '7px 0' : '7px 11px',
             transition: `padding .24s ${EASE}`,
           }}>
             <span style={{ width:7, height:7, borderRadius:'50%', background:ONLINE, flexShrink:0, animation:'kvhLivePulse 2s infinite' }}/>
             <FadeLabel collapsed={collapsed} maxWidth={140}>
-              <span style={{ color:'#86EFC0', fontSize:11, fontWeight:600, whiteSpace:'nowrap' }}>Fleet feed online</span>
+              <span style={{ color:ACCENT, fontSize:11, fontWeight:600, whiteSpace:'nowrap' }}>Fleet feed online</span>
             </FadeLabel>
           </div>
         </div>
@@ -224,11 +226,11 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
         {/* ── Quiet footer — grounds the bottom now that the profile block has moved to the header ── */}
         <div style={{ borderTop:`1px solid ${HAIRLINE}`, padding: collapsed ? '12px 8px' : '12px 18px', textAlign: collapsed ? 'center' : 'left', transition: `padding .24s ${EASE}` }}>
           <FadeLabel collapsed={collapsed} maxWidth={160}>
-            <span style={{ color:'#475569', fontSize:10, fontWeight:500, letterSpacing:.3, whiteSpace:'nowrap' }}>
+            <span style={{ color:C.faint, fontSize:10, fontWeight:500, letterSpacing:.3, whiteSpace:'nowrap' }}>
               KVH Fleet Management
             </span>
           </FadeLabel>
-          {collapsed && <span style={{ color:'#475569', fontSize:9, fontWeight:600 }}>KVH</span>}
+          {collapsed && <span style={{ color:C.faint, fontSize:9, fontWeight:600 }}>KVH</span>}
         </div>
       </div>
 
@@ -239,13 +241,13 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
         title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
         style={{
           position:'absolute', top:24, right:-12, width:24, height:24, borderRadius:'50%',
-          background:C.sidebar, border:`1px solid ${HAIRLINE}`, color:'#7E8CA3',
+          background:C.card, border:`1px solid ${HAIRLINE}`, color:C.muted,
           display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer',
-          boxShadow:'0 2px 8px rgba(0,0,0,.3)', zIndex:50,
+          boxShadow:'0 2px 8px rgba(15,23,42,.12)', zIndex:50,
           transition: `background .15s ${EASE}, color .15s ${EASE}, border-color .15s ${EASE}`,
         }}
-        onMouseEnter={e => { e.currentTarget.style.background='#1E293B'; e.currentTarget.style.color=ACCENT; e.currentTarget.style.borderColor='rgba(242,169,59,.35)' }}
-        onMouseLeave={e => { e.currentTarget.style.background=C.sidebar; e.currentTarget.style.color='#7E8CA3'; e.currentTarget.style.borderColor=HAIRLINE }}
+        onMouseEnter={e => { e.currentTarget.style.background=ACCENT_TINT; e.currentTarget.style.color=ACCENT; e.currentTarget.style.borderColor='#BFDBFE' }}
+        onMouseLeave={e => { e.currentTarget.style.background=C.card; e.currentTarget.style.color=C.muted; e.currentTarget.style.borderColor=HAIRLINE }}
       >
         <span style={{ display:'flex', transform: collapsed ? 'rotate(180deg)' : 'rotate(0deg)', transition: `transform .24s ${EASE}` }}>
           <ChevronLeft size={13}/>
@@ -259,7 +261,7 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
           position:'fixed', top: tip.top, left: tip.left, transform:'translateY(-50%)',
           background:'#111827', color:'#F1F5F9', fontSize:12.5, fontWeight:500,
           padding:'6px 11px', borderRadius:7, whiteSpace:'nowrap',
-          boxShadow:'0 8px 20px rgba(0,0,0,.4)', border:`1px solid ${HAIRLINE}`,
+          boxShadow:'0 8px 20px rgba(15,23,42,.3)', border:`1px solid ${HAIRLINE}`,
           pointerEvents:'none', zIndex:999,
         }}>
           {tip.label}
