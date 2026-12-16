@@ -187,6 +187,24 @@ export const api = {
     delete: (id)     => del(`/expenses/${id}/`),
   },
 
+  // Saved reports (Reports page) -- shared across everyone using the
+  // fleet, not kept per-browser like before.
+  reports: {
+    list:   ()       => get(`/reports/`),
+    get:    (id)     => get(`/reports/${id}/`),
+    create: (data)   => post(`/reports/`, data),
+    update: (id, d)  => put(`/reports/${id}/`, d),
+    delete: (id)     => del(`/reports/${id}/`),
+  },
+
+  // User-created report "types" (e.g. a saved set of export columns
+  // under a custom name) -- also shared across the fleet now.
+  reportTypes: {
+    list:   ()       => get(`/report-types/`),
+    create: (data)   => post(`/report-types/`, data),
+    delete: (id)     => del(`/report-types/${id}/`),
+  },
+
   // Standalone "Car Maintenance" feature set — own database (carmaint app),
   // own endpoints under /api/carmaint/<slug>/.
   carmaint: {

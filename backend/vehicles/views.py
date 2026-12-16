@@ -562,3 +562,24 @@ class ExpenseViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         self.get_object().delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+from .models import CustomReportType, SavedReport
+from .serializers import CustomReportTypeSerializer, SavedReportSerializer
+
+class CustomReportTypeViewSet(viewsets.ModelViewSet):
+    queryset         = CustomReportType.objects.all()
+    serializer_class = CustomReportTypeSerializer
+
+    def destroy(self, request, *args, **kwargs):
+        self.get_object().delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SavedReportViewSet(viewsets.ModelViewSet):
+    queryset         = SavedReport.objects.all()
+    serializer_class = SavedReportSerializer
+
+    def destroy(self, request, *args, **kwargs):
+        self.get_object().delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

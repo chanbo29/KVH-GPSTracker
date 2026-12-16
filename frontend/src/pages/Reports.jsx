@@ -241,19 +241,51 @@ const WEEKDAY_NAMES   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Fri
 const isoOf  = (y, m, d) => y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0')
 const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000) + 1
 
-/* ── Report definitions are saved client-side (no backend report engine
-   exists), keyed in localStorage like the fleet's other local-only
-   settings (custom groups, hidden-label selections, etc). We only ever
-   store the *definition* (title/type/format/devices/period/schedule) —
-   actual report content is always (re)computed on demand from live GPS
-   logs when a user views or downloads a row, so this never grows large
-   or goes stale. ───────────────────────────────────────────────────── */
-const REPORTS_KEY = 'kvh_saved_reports_v1'
-function loadReports() {
-  try { return JSON.parse(localStorage.getItem(REPORTS_KEY) || '[]') } catch { return [] }
+/* ── Report definitions are saved on the backend (SavedReport model) so
+   they're shared across everyone using the fleet, not just whoever
+   created them on their own browser. We only ever store the
+   *definition* (title/type/format/devices/period/schedule) — actual
+   report content is always (re)computed on demand from live GPS logs
+   when a user views or downloads a row, so this never grows large or
+   goes stale. The API uses snake_case field names; these two helpers
+   convert to/from the camelCase shape the rest of this file uses. ──── */
+function fromApiReport(r) {
+  return {
+    id: r.id,
+    title: r.title,
+    type: r.type,
+    typeLabel: r.type_label,
+    format: r.format,
+    devices: r.devices || [],
+    deviceCount: r.device_count,
+    from: r.date_from,
+    to: r.date_to,
+    speedLimit: r.speed_limit,
+    stops: r.stops,
+    metas: r.metas,
+    skipBlank: r.skip_blank,
+    columns: r.columns || [],
+    schedule: r.schedule,
+    createdAt: r.created_at,
+  }
 }
-function saveReports(list) {
-  try { localStorage.setItem(REPORTS_KEY, JSON.stringify(list)) } catch {}
+function toApiReport(r) {
+  return {
+    title: r.title,
+    type: r.type,
+    type_label: r.typeLabel,
+    format: r.format,
+    devices: r.devices,
+    device_count: r.deviceCount,
+    date_from: r.from,
+    date_to: r.to,
+    speed_limit: r.speedLimit,
+    stops: r.stops,
+    metas: r.metas,
+    skip_blank: r.skipBlank,
+    columns: r.columns,
+    schedule: r.schedule,
+  }
 }
 
 const TYPE_LABEL   = { general: 'General information', route: 'Route / Trips' }
@@ -262,17 +294,6 @@ const FORMAT_BADGE = {
   xlsx: { fg: C.green, bg: C.greenL },
   pdf:  { fg: C.red,   bg: C.redL   },
   html: { fg: C.blue,  bg: C.blueL  },
-}
-
-// User-created report types (beyond the two built-in ones) are saved
-// here so they show up again next time — a custom type is computed the
-// same way as "General information", it just carries its own label.
-const CUSTOM_TYPES_KEY = 'kvh_custom_report_types_v1'
-function loadCustomTypes() {
-  try { return JSON.parse(localStorage.getItem(CUSTOM_TYPES_KEY) || '[]') } catch { return [] }
-}
-function saveCustomTypes(list) {
-  try { localStorage.setItem(CUSTOM_TYPES_KEY, JSON.stringify(list)) } catch {}
 }
 function slugifyType(label) {
   const base = label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'type'
@@ -758,7 +779,7 @@ function TypeDropdown({ value, label, options, customKeys, onSelect, onDeleteTyp
                   onContextMenu={e => {
                     if (!isCustom) return
                     e.preventDefault()
-                    setDeleteTarget({ key: opt.key, label: opt.label })
+                    setDeleteTarget({ id: opt.id, key: opt.key, label: opt.label })
                   }}
                   style={{
                     display:'flex', alignItems:'center', justifyContent:'space-between', gap:8,
@@ -791,7 +812,7 @@ function TypeDropdown({ value, label, options, customKeys, onSelect, onDeleteTyp
             </div>
             <div style={{ display:'flex', justifyContent:'flex-end', gap:10 }}>
               <button onClick={() => setDeleteTarget(null)} style={{ padding:'9px 18px', borderRadius:9, border:BORDER, background:'white', color:C.navy, fontWeight:700, fontSize:12.5, cursor:'pointer' }}>Cancel</button>
-              <button onClick={() => { onDeleteType(deleteTarget.key); setDeleteTarget(null) }} style={{ padding:'9px 18px', borderRadius:9, border:'none', background:C.red, color:'white', fontWeight:700, fontSize:12.5, cursor:'pointer' }}>Delete</button>
+              <button onClick={() => { onDeleteType(deleteTarget.id); setDeleteTarget(null) }} style={{ padding:'9px 18px', borderRadius:9, border:'none', background:C.red, color:'white', fontWeight:700, fontSize:12.5, cursor:'pointer' }}>Delete</button>
             </div>
           </div>
         </div>,
@@ -807,7 +828,7 @@ function ReportModal({ vehicles, onClose, onSave }) {
   const [from, setFrom]         = useState('')
   const [to, setTo]             = useState('')
   const [type, setType]         = useState('general')
-  const [customTypes, setCustomTypes] = useState(loadCustomTypes)
+  const [customTypes, setCustomTypes] = useState([])
   const [addingType, setAddingType]   = useState(false)
   const [newTypeName, setNewTypeName] = useState('')
   const [newTypeColumns, setNewTypeColumns] = useState(DEFAULT_COLUMNS)
@@ -825,6 +846,10 @@ function ReportModal({ vehicles, onClose, onSave }) {
     setFrom(fmtDate(start)); setTo(fmtDate(today))
   }, [])
 
+  useEffect(() => {
+    api.reportTypes.list().then(setCustomTypes).catch(() => {})
+  }, [])
+
   const deviceImeis = devices.map(id => vehicles.find(v => v.vehicle_id === id)?.imei).filter(Boolean)
   const canSave = title.trim() && from && to && devices.length > 0
 
@@ -833,20 +858,25 @@ function ReportModal({ vehicles, onClose, onSave }) {
   const availableColumns = COLUMN_DEFS.filter(c => c.key !== 'overLimit' || Number(speedLimit) > 0)
   const toggleNewTypeColumn = key => setNewTypeColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
 
-  const addCustomType = () => {
+  const [addingTypeBusy, setAddingTypeBusy] = useState(false)
+  const addCustomType = async () => {
     const name = newTypeName.trim()
-    if (!name) return
+    if (!name || addingTypeBusy) return
     const key = slugifyType(name)
     // The export columns chosen here become this type's default — picking
     // it again later (this session or a future one) pre-fills them.
-    const next = [...customTypes, { key, label: name, columns: newTypeColumns }]
-    setCustomTypes(next)
-    saveCustomTypes(next)
-    setType(key)
-    setColumns(newTypeColumns)
-    setNewTypeName('')
-    setNewTypeColumns(DEFAULT_COLUMNS)
-    setAddingType(false)
+    setAddingTypeBusy(true)
+    try {
+      const saved = await api.reportTypes.create({ key, label: name, columns: newTypeColumns })
+      setCustomTypes(prev => [...prev, saved])
+      setType(key)
+      setColumns(newTypeColumns)
+      setNewTypeName('')
+      setNewTypeColumns(DEFAULT_COLUMNS)
+      setAddingType(false)
+    } finally {
+      setAddingTypeBusy(false)
+    }
   }
 
   // Picking a previously-created custom type pre-fills the columns it was
@@ -860,7 +890,6 @@ function ReportModal({ vehicles, onClose, onSave }) {
   const save = () => {
     if (!canSave) return
     onSave({
-      id: Date.now(),
       title: title.trim(),
       type, typeLabel, format,
       devices, deviceCount: devices.length,
@@ -869,7 +898,6 @@ function ReportModal({ vehicles, onClose, onSave }) {
       stops, metas, skipBlank,
       columns: availableColumns.map(c => c.key).filter(k => columns.includes(k)),
       schedule: null,
-      createdAt: new Date().toISOString(),
     })
   }
 
@@ -903,16 +931,16 @@ function ReportModal({ vehicles, onClose, onSave }) {
                   options={[
                     { key:'general', label:'General information' },
                     { key:'route', label:'Route / Trips' },
-                    ...customTypes.map(t => ({ key:t.key, label:t.label })),
+                    ...customTypes.map(t => ({ id:t.id, key:t.key, label:t.label })),
                     { key:'__new__', label:'+ Create new type…' },
                   ]}
                   customKeys={new Set(customTypes.map(t => t.key))}
                   onSelect={key => key === '__new__' ? setAddingType(true) : setType(key)}
-                  onDeleteType={key => {
-                    const next = customTypes.filter(t => t.key !== key)
-                    setCustomTypes(next)
-                    saveCustomTypes(next)
-                    if (type === key) { setType('general'); setColumns(DEFAULT_COLUMNS) }
+                  onDeleteType={id => {
+                    const target = customTypes.find(t => t.id === id)
+                    setCustomTypes(prev => prev.filter(t => t.id !== id))
+                    api.reportTypes.delete(id).catch(() => {})
+                    if (target && type === target.key) { setType('general'); setColumns(DEFAULT_COLUMNS) }
                   }}
                 />
               ) : (
@@ -1208,7 +1236,8 @@ export default function Reports() {
   const vehicles = useMemo(() => (vehiclesRaw || []).filter(v => !myGroups.length || myGroups.includes(v.group || 'Ungrouped')), [vehiclesRaw]) // eslint-disable-line
 
   const [tab, setTab]         = useState('generated') // generated | scheduled
-  const [reports, setReports] = useState(loadReports)
+  const [reports, setReports] = useState([])
+  const [reportsLoaded, setReportsLoaded] = useState(false)
   const [search, setSearch]   = useState('')
   const [searchFocus, setSearchFocus] = useState(false)
   const [typeFilter, setTypeFilter] = useState('')
@@ -1229,11 +1258,18 @@ export default function Reports() {
     setOpenMenu(id)
   }
 
-  const persist = list => { setReports(list); saveReports(list) }
+  useEffect(() => {
+    api.reports.list()
+      .then(list => setReports(list.map(fromApiReport)))
+      .catch(() => {})
+      .finally(() => setReportsLoaded(true))
+  }, [])
 
-  const addReport = async report => {
-    persist([report, ...reports])
+  const addReport = async reportDraft => {
     setShowModal(false)
+    const saved = await api.reports.create(toApiReport(reportDraft))
+    const report = fromApiReport(saved)
+    setReports(prev => [report, ...prev])
     if (report.schedule) { setTab('scheduled'); return }
     if (report.format === 'xlsx' || report.format === 'pdf') {
       setTab('generated')
@@ -1253,7 +1289,10 @@ export default function Reports() {
     }
   }
 
-  const removeReport = id => persist(reports.filter(r => r.id !== id))
+  const removeReport = id => {
+    setReports(prev => prev.filter(r => r.id !== id))
+    api.reports.delete(id).catch(() => {})
+  }
 
   const runNow = async report => {
     setOpenMenu(null)
@@ -1376,7 +1415,10 @@ export default function Reports() {
               </tr>
             </thead>
             <tbody>
-              {list.length === 0 && (
+              {!reportsLoaded && (
+                <tr><td colSpan={6} style={{ padding:'56px 16px', textAlign:'center' }}><Spinner size={18}/></td></tr>
+              )}
+              {reportsLoaded && list.length === 0 && (
                 <tr><td colSpan={6} style={{ padding:'56px 16px' }}>
                   <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:8, textAlign:'center' }}>
                     <div style={{ width:40, height:40, borderRadius:999, background:C.bg, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:2 }}>

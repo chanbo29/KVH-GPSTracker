@@ -7,6 +7,7 @@ from .views import (
     MaintenanceLogViewSet, FuelLogViewSet,
     SparePartViewSet, StockMovementViewSet,
     VehicleDocumentViewSet, ExpenseViewSet,
+    CustomReportTypeViewSet, SavedReportViewSet,
 )
 
 router = DefaultRouter()
@@ -22,6 +23,8 @@ router.register(r'spareparts',      SparePartViewSet,       basename='sparepart'
 router.register(r'stockmovements',  StockMovementViewSet,   basename='stockmovement')
 router.register(r'vehicledocuments',VehicleDocumentViewSet, basename='vehicledocument')
 router.register(r'expenses',        ExpenseViewSet,         basename='expense')
+router.register(r'report-types',    CustomReportTypeViewSet, basename='reporttype')
+router.register(r'reports',         SavedReportViewSet,      basename='savedreport')
 
 urlpatterns = [
     # ⚠️ Login MUST be before router — router intercepts clients/login/ otherwise

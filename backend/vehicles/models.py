@@ -316,3 +316,46 @@ class Expense(models.Model):
     class Meta:
         db_table = 'Expenses'
         ordering = ['-date']
+
+
+class CustomReportType(models.Model):
+    """A user-created report "type" in the Reports page (e.g. a saved set
+    of export columns under a custom name like "Test3"). Previously kept
+    only in browser localStorage -- moved here so it's shared across
+    everyone using the fleet, not just whoever created it on their own
+    computer."""
+    key        = models.CharField(max_length=120, unique=True)
+    label      = models.CharField(max_length=150)
+    columns    = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'CustomReportTypes'
+        ordering = ['created_at']
+
+
+class SavedReport(models.Model):
+    """A report created on the Reports page -- what it covers (devices,
+    date range, columns) plus, for a scheduled report, when it should
+    run. Previously kept only in browser localStorage -- moved here so a
+    report one person builds is visible to everyone else on the fleet,
+    and survives clearing browser data."""
+    title        = models.CharField(max_length=200)
+    type         = models.CharField(max_length=120)
+    type_label   = models.CharField(max_length=150, blank=True)
+    format       = models.CharField(max_length=10)  # html | xlsx | pdf
+    devices      = models.JSONField(default=list, blank=True)   # vehicle ids
+    device_count = models.IntegerField(default=0)
+    date_from    = models.CharField(max_length=10)  # YYYY-MM-DD
+    date_to      = models.CharField(max_length=10)  # YYYY-MM-DD
+    speed_limit  = models.IntegerField(default=0)
+    stops        = models.CharField(max_length=20, default='all')
+    metas        = models.CharField(max_length=20, default='none')
+    skip_blank   = models.BooleanField(default=False)
+    columns      = models.JSONField(default=list, blank=True)
+    schedule     = models.JSONField(null=True, blank=True)
+    created_at   = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'SavedReports'
+        ordering = ['-created_at']

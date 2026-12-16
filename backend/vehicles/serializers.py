@@ -381,3 +381,17 @@ class ExpenseSerializer(serializers.ModelSerializer):
     class Meta:
         model  = Expense
         fields = '__all__'
+
+
+from .models import CustomReportType, SavedReport
+
+class CustomReportTypeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model  = CustomReportType
+        fields = '__all__'
+
+
+class SavedReportSerializer(serializers.ModelSerializer):
+    class Meta:
+        model  = SavedReport
+        fields = '__all__'
