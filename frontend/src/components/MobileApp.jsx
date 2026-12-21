@@ -8,13 +8,22 @@ import {
   Eye, EyeOff, BarChart2, Cpu, Hexagon, Settings,
   Wrench, Droplets, CheckCircle, AlertCircle,
   Languages, Edit, Users, Layers, LocateFixed, ChevronDown,
-  Receipt, Package, FileText,
+  Receipt, Package, FileText, Download, Calendar,
 } from 'lucide-react'
 import { useApi } from '../hooks/useApi.js'
 import { api }    from '../api/client.js'
 import { t }      from '../constants/i18n.js'
 import { loadGoogleMaps } from '../lib/googleMapsLoader.js'
 import { useConfirm, useToast } from './ui/UIProvider.jsx'
+// Same report data/export engine the desktop Reports page uses (trip
+// computation, XLSX/PDF/HTML export, saved-report (de)serialization,
+// column defs) — kept in one shared module so the two screens can never
+// drift out of sync. See lib/reportBuilder.js.
+import {
+  fmtDate, downloadXLSX, downloadPDF, downloadHTML,
+  fromApiReport, toApiReport, TYPE_LABEL, FORMAT_LABEL,
+  slugifyType, COLUMN_DEFS, DEFAULT_COLUMNS, buildReportRows,
+} from '../lib/reportBuilder.js'
 
 const C = {
   bg:     '#F1F5F9',
@@ -1221,63 +1230,413 @@ function UsersScreen({ onBack }) {
 /* ════════════════════════════════════════════════════════════
    REPORTS
 ════════════════════════════════════════════════════════════ */
+const REPORT_BADGE_MOB = {
+  xlsx: { fg: C.green, bg: C.greenL },
+  pdf:  { fg: C.red,   bg: C.redL   },
+  html: { fg: C.blue,  bg: C.blueL  },
+}
+
 function ReportsScreen({ onBack }) {
+  const toast   = useToast()
+  const confirm = useConfirm()
+  const { data:vehicles }                          = useApi(api.vehicles.list)
+  const { data:reportsRaw, setData:setReportsRaw, loading:rL } = useApi(() => api.reports.list())
+  const { data:customTypes, setData:setCustomTypes }           = useApi(() => api.reportTypes.list().catch(() => []))
+
+  const [tab,     setTab]     = useState('reports') // 'reports' | 'overview'
+  const [open,    setOpen]    = useState(false)      // new-report sheet
+  const [viewing, setViewing] = useState(null)       // { report, data } for an HTML-format report
+  const [busyId,  setBusyId]  = useState(null)       // report id currently (re)generating
+
+  const reports = reportsRaw.map(fromApiReport).sort((a,b) => new Date(b.createdAt||0) - new Date(a.createdAt||0))
+
+  // Build (or rebuild) one saved report's rows and either download the
+  // file (xlsx/pdf) or open it in the in-app viewer (html) — same
+  // behaviour as desktop's "run now".
+  const run = async report => {
+    setBusyId(report.id)
+    try {
+      const data = await buildReportRows(report, vehicles)
+      const filename = report.title.replace(/[^\w.-]+/g, '_')
+      const subtitle = `${report.typeLabel || TYPE_LABEL[report.type] || report.type} · ${report.from} → ${report.to}`
+      if (report.format === 'xlsx')      await downloadXLSX(`${filename}.xlsx`, data.rows, data.headers, report.title, report.title)
+      else if (report.format === 'pdf')  await downloadPDF(`${filename}.pdf`, report.title, data.headers, data.rows, subtitle)
+      else                                setViewing({ report, data })
+    } catch (e) {
+      toast(e.message || 'Could not build report', 'error')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const addReport = async draft => {
+    setOpen(false)
+    try {
+      const saved = await api.reports.create(toApiReport(draft))
+      setReportsRaw(prev => [saved, ...prev])
+      run(fromApiReport(saved))
+    } catch (e) {
+      toast(e.message || 'Could not save report', 'error')
+    }
+  }
+
+  const removeReport = async r => {
+    if (!(await confirm(`Delete "${r.title}"?`, { danger: true }))) return
+    setReportsRaw(prev => prev.filter(x => x.id !== r.id))
+    api.reports.delete(r.id).catch(() => {})
+    toast('Deleted.', 'success')
+  }
+
+  return (
+    <Screen>
+      <Bar title={t('nav.reports')} onBack={onBack} loading={rL}
+        action={<IconBtn icon={Plus} color="white" bg={C.blue} onClick={() => setOpen(true)}/>}
+      />
+
+      <div style={{ padding:'10px 14px 4px', display:'flex', gap:6 }}>
+        {[['reports','My Reports'],['overview','Overview']].map(([id,l]) => (
+          <button key={id} onClick={() => setTab(id)}
+            style={{ padding:'6px 16px', borderRadius:20, border:tab===id?'none':'1px solid '+C.border, cursor:'pointer', fontSize:12.5, fontWeight:700, background:tab===id?C.navy:C.card, color:tab===id?'white':C.muted }}>
+            {l}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'overview' ? <ReportsOverview/> : (
+        <div style={{ padding:'10px 14px 14px' }}>
+          {rL && <ListSkel n={3}/>}
+          {!rL && reports.map(r => {
+            const badge = REPORT_BADGE_MOB[r.format] || REPORT_BADGE_MOB.html
+            const busy  = busyId === r.id
+            const count = r.deviceCount || r.devices.length
+            return (
+              <Card key={r.id} style={{ marginBottom:10, padding:14 }}>
+                <Row style={{ alignItems:'flex-start' }}>
+                  <div style={{ width:40, height:40, borderRadius:11, background:badge.bg, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                    <FileText size={18} color={badge.fg}/>
+                  </div>
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <div style={{ color:C.navy, fontWeight:700, fontSize:14, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{r.title}</div>
+                    <div style={{ color:C.muted, fontSize:11.5, marginTop:2 }}>{r.typeLabel || TYPE_LABEL[r.type] || r.type}</div>
+                    <div style={{ color:C.faint, fontSize:11, marginTop:2 }}>{r.from} → {r.to} · {count} device{count===1?'':'s'}</div>
+                  </div>
+                  <Pill label={FORMAT_LABEL[r.format] || r.format} color={badge.fg} bg={badge.bg}/>
+                </Row>
+                <div style={{ display:'flex', gap:8, marginTop:12 }}>
+                  <button onClick={() => run(r)} disabled={busy}
+                    style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:6, padding:'9px', borderRadius:9, border:'none', background:C.blueL, color:C.blue, fontWeight:700, fontSize:12.5, cursor:busy?'default':'pointer', opacity:busy?.6:1 }}>
+                    {busy ? <Spinner size={13}/> : (r.format==='html' ? <Eye size={13}/> : <Download size={13}/>)}
+                    {r.format==='html' ? 'View' : 'Download'}
+                  </button>
+                  <IconBtn icon={Trash2} color={C.red} bg={C.redL} onClick={() => removeReport(r)}/>
+                </div>
+              </Card>
+            )
+          })}
+          {!rL && reports.length === 0 && (
+            <div style={{ textAlign:'center', padding:48 }}>
+              <FileText size={38} color={C.faint} style={{ margin:'0 auto 12px' }}/>
+              <div style={{ color:C.navy, fontWeight:600, fontSize:16, marginBottom:6 }}>No Reports Yet</div>
+              <div style={{ color:C.faint, fontSize:13 }}>Tap + to build one</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {open && (
+        <NewReportSheet
+          vehicles={vehicles}
+          customTypes={customTypes}
+          setCustomTypes={setCustomTypes}
+          onClose={() => setOpen(false)}
+          onSave={addReport}
+        />
+      )}
+
+      {viewing && (
+        <ReportViewSheet report={viewing.report} data={viewing.data} onClose={() => setViewing(null)}/>
+      )}
+    </Screen>
+  )
+}
+
+// The original static stats dashboard — kept as a quick-glance "Overview"
+// tab alongside the real report builder above.
+function ReportsOverview() {
   const { data:vehicles, loading:vL } = useApi(api.vehicles.list)
   const { data:alerts,   loading:aL } = useApi(api.alerts.list)
   const loading = vL||aL
   const s = { moving:vehicles.filter(v=>vStatus(v)==='moving').length, stopped:vehicles.filter(v=>vStatus(v)==='stopped').length, offline:vehicles.filter(v=>vStatus(v)==='offline').length, unread:alerts.filter(a=>a.status==='unread').length, overspeed:alerts.filter(a=>a.type==='Overspeed').length, geofence:alerts.filter(a=>a.type==='Geofence').length }
   return (
-    <Screen>
-      <Bar title={t('nav.reports')} onBack={onBack} loading={loading}/>
-      <div style={{ padding:'12px 14px' }}>
-        {loading ? (
-          <>
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:18 }}>
-              {[0,1,2,3].map(i=><div key={i} style={{ background:C.card, borderRadius:14, padding:'14px', border:'1px solid '+C.border }}><Skel h={34} r={9} style={{ marginBottom:10 }}/><Skel h={28} r={6}/></div>)}
-            </div>
-            <ListSkel n={2}/>
-          </>
-        ) : (
-          <>
-            <div style={{ color:C.navy, fontWeight:700, fontSize:14, marginBottom:12 }}>Fleet Overview</div>
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:18 }}>
-              {[['Total',vehicles.length,Car,C.blue],['Moving',s.moving,Activity,C.green],['Stopped',s.stopped,Clock,C.amber],['Offline',s.offline,WifiOff,C.faint]].map(([l,v,Icon,col])=>(
-                <Card key={l} style={{ padding:'14px' }}>
-                  <Row style={{ marginBottom:8 }}>
-                    <div style={{ width:34, height:34, borderRadius:9, background:col+'18', display:'flex', alignItems:'center', justifyContent:'center' }}><Icon size={17} color={col}/></div>
-                    <div style={{ color:C.faint, fontSize:12 }}>{l}</div>
-                  </Row>
-                  <div style={{ color:C.navy, fontWeight:800, fontSize:26 }}>{v}</div>
-                </Card>
-              ))}
-            </div>
-            <div style={{ color:C.navy, fontWeight:700, fontSize:14, marginBottom:12 }}>Alert Summary</div>
-            <Card style={{ marginBottom:18 }}>
-              {[['Total Alerts',alerts.length,C.red],['Overspeed',s.overspeed,C.red],['Geofence',s.geofence,C.amber],['Unread',s.unread,C.blue]].map(([l,v,col],i,arr)=>(
-                <div key={l} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'13px 16px', borderBottom:i<arr.length-1?'1px solid '+C.border:'none' }}>
-                  <Row style={{ gap:10 }}><div style={{ width:8, height:8, borderRadius:'50%', background:col }}/><span style={{ color:C.navy, fontSize:14 }}>{l}</span></Row>
-                  <span style={{ color:col, fontWeight:800, fontSize:18 }}>{v}</span>
+    <div style={{ padding:'12px 14px' }}>
+      {loading ? (
+        <>
+          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:18 }}>
+            {[0,1,2,3].map(i=><div key={i} style={{ background:C.card, borderRadius:14, padding:'14px', border:'1px solid '+C.border }}><Skel h={34} r={9} style={{ marginBottom:10 }}/><Skel h={28} r={6}/></div>)}
+          </div>
+          <ListSkel n={2}/>
+        </>
+      ) : (
+        <>
+          <div style={{ color:C.navy, fontWeight:700, fontSize:14, marginBottom:12 }}>Fleet Overview</div>
+          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:18 }}>
+            {[['Total',vehicles.length,Car,C.blue],['Moving',s.moving,Activity,C.green],['Stopped',s.stopped,Clock,C.amber],['Offline',s.offline,WifiOff,C.faint]].map(([l,v,Icon,col])=>(
+              <Card key={l} style={{ padding:'14px' }}>
+                <Row style={{ marginBottom:8 }}>
+                  <div style={{ width:34, height:34, borderRadius:9, background:col+'18', display:'flex', alignItems:'center', justifyContent:'center' }}><Icon size={17} color={col}/></div>
+                  <div style={{ color:C.faint, fontSize:12 }}>{l}</div>
+                </Row>
+                <div style={{ color:C.navy, fontWeight:800, fontSize:26 }}>{v}</div>
+              </Card>
+            ))}
+          </div>
+          <div style={{ color:C.navy, fontWeight:700, fontSize:14, marginBottom:12 }}>Alert Summary</div>
+          <Card style={{ marginBottom:18 }}>
+            {[['Total Alerts',alerts.length,C.red],['Overspeed',s.overspeed,C.red],['Geofence',s.geofence,C.amber],['Unread',s.unread,C.blue]].map(([l,v,col],i,arr)=>(
+              <div key={l} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'13px 16px', borderBottom:i<arr.length-1?'1px solid '+C.border:'none' }}>
+                <Row style={{ gap:10 }}><div style={{ width:8, height:8, borderRadius:'50%', background:col }}/><span style={{ color:C.navy, fontSize:14 }}>{l}</span></Row>
+                <span style={{ color:col, fontWeight:800, fontSize:18 }}>{v}</span>
+              </div>
+            ))}
+          </Card>
+          <div style={{ color:C.navy, fontWeight:700, fontSize:14, marginBottom:12 }}>Vehicle Status</div>
+          <Card style={{ padding:'14px' }}>
+            {[['Moving',s.moving,C.green],['Stopped',s.stopped,C.amber],['Offline',s.offline,C.faint]].map(([l,v,col])=>(
+              <div key={l} style={{ marginBottom:14 }}>
+                <div style={{ display:'flex', justifyContent:'space-between', marginBottom:6 }}>
+                  <span style={{ color:C.navy, fontSize:13 }}>{l}</span>
+                  <span style={{ color:col, fontWeight:700, fontSize:13 }}>{v} / {vehicles.length}</span>
                 </div>
-              ))}
-            </Card>
-            <div style={{ color:C.navy, fontWeight:700, fontSize:14, marginBottom:12 }}>Vehicle Status</div>
-            <Card style={{ padding:'14px' }}>
-              {[['Moving',s.moving,C.green],['Stopped',s.stopped,C.amber],['Offline',s.offline,C.faint]].map(([l,v,col])=>(
-                <div key={l} style={{ marginBottom:14 }}>
-                  <div style={{ display:'flex', justifyContent:'space-between', marginBottom:6 }}>
-                    <span style={{ color:C.navy, fontSize:13 }}>{l}</span>
-                    <span style={{ color:col, fontWeight:700, fontSize:13 }}>{v} / {vehicles.length}</span>
-                  </div>
-                  <div style={{ height:8, background:C.bg, borderRadius:4, overflow:'hidden' }}>
-                    <div style={{ height:'100%', width:vehicles.length>0?(v/vehicles.length*100)+'%':'0%', background:col, borderRadius:4, transition:'width .5s' }}/>
-                  </div>
+                <div style={{ height:8, background:C.bg, borderRadius:4, overflow:'hidden' }}>
+                  <div style={{ height:'100%', width:vehicles.length>0?(v/vehicles.length*100)+'%':'0%', background:col, borderRadius:4, transition:'width .5s' }}/>
                 </div>
-              ))}
-            </Card>
-          </>
-        )}
+              </div>
+            ))}
+          </Card>
+        </>
+      )}
+    </div>
+  )
+}
+
+// The "New Report" builder sheet — mirrors desktop's ReportModal (title,
+// period, type incl. custom types, format, device selection, speed limit,
+// stops, metas, skip-blank) using mobile form primitives.
+function NewReportSheet({ vehicles, customTypes, setCustomTypes, onClose, onSave }) {
+  const toast = useToast()
+  const [title, setTitle]   = useState('')
+  const [from, setFrom]     = useState(() => { const d=new Date(); d.setDate(d.getDate()-6); return fmtDate(d) })
+  const [to, setTo]         = useState(() => fmtDate(new Date()))
+  const [type, setType]     = useState('general')
+  const [format, setFormat] = useState('html')
+  const [devices, setDevices] = useState(vehicles.map(v => v.vehicle_id))
+  const [deviceSearch, setDeviceSearch] = useState('')
+  const [speedLimit, setSpeedLimit] = useState('')
+  const [stops, setStops]   = useState('all')
+  const [metas, setMetas]   = useState('none')
+  const [skipBlank, setSkipBlank] = useState(false)
+  const [columns, setColumns] = useState(DEFAULT_COLUMNS)
+  const [addingType, setAddingType] = useState(false)
+  const [newTypeName, setNewTypeName] = useState('')
+  const [newTypeColumns, setNewTypeColumns] = useState(DEFAULT_COLUMNS)
+  const [addingBusy, setAddingBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  const availableColumns = COLUMN_DEFS.filter(c => c.key !== 'overLimit' || Number(speedLimit) > 0)
+  const typeLabel = TYPE_LABEL[type] || customTypes.find(ct => ct.key === type)?.label || type
+  const canSave = title.trim() && from && to && devices.length > 0 && !saving
+
+  // Picking a previously-created custom type pre-fills the columns it was
+  // created with, matching desktop's behaviour.
+  useEffect(() => {
+    if (!type.startsWith('custom:')) return
+    const saved = customTypes.find(ct => ct.key === type)
+    if (saved?.columns) setColumns(saved.columns)
+  }, [type]) // eslint-disable-line
+
+  const toggleDevice    = id => setDevices(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+  const toggleAllDevices = () => setDevices(prev => prev.length === vehicles.length ? [] : vehicles.map(v => v.vehicle_id))
+  const toggleNewTypeColumn = key => setNewTypeColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
+
+  const addCustomType = async () => {
+    const name = newTypeName.trim()
+    if (!name || addingBusy) return
+    setAddingBusy(true)
+    try {
+      const key = slugifyType(name)
+      const saved = await api.reportTypes.create({ key, label: name, columns: newTypeColumns })
+      setCustomTypes(prev => [...prev, saved])
+      setType(key); setColumns(newTypeColumns)
+      setNewTypeName(''); setNewTypeColumns(DEFAULT_COLUMNS); setAddingType(false)
+    } catch (e) {
+      toast(e.message || 'Could not create type', 'error')
+    } finally {
+      setAddingBusy(false)
+    }
+  }
+
+  const save = async () => {
+    if (!canSave) return
+    setSaving(true)
+    try {
+      await onSave({
+        title: title.trim(), type, typeLabel, format,
+        devices, deviceCount: devices.length, from, to,
+        speedLimit: speedLimit === '' ? 0 : Number(speedLimit),
+        stops, metas, skipBlank,
+        columns: availableColumns.map(c => c.key).filter(k => columns.includes(k)),
+        schedule: null,
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const filteredVehicles = vehicles.filter(v => {
+    if (!deviceSearch) return true
+    const q = deviceSearch.toLowerCase()
+    return v.name.toLowerCase().includes(q) || (v.plate||'').toLowerCase().includes(q)
+  })
+
+  return (
+    <Sheet title="New Report" onClose={onClose}>
+      <Field label="Title *"><TInput value={title} onChange={setTitle} placeholder="e.g. Weekly fleet summary"/></Field>
+
+      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
+        <Field label="From *"><TInput type="date" value={from} onChange={setFrom}/></Field>
+        <Field label="To *"><TInput type="date" value={to} onChange={setTo}/></Field>
       </div>
-    </Screen>
+
+      <Field label="Type">
+        {!addingType ? (
+          <TSelect value={type} onChange={v => v === '__new__' ? setAddingType(true) : setType(v)}>
+            <option value="general">General information</option>
+            <option value="route">Route / Trips</option>
+            {customTypes.map(ct => <option key={ct.key} value={ct.key}>{ct.label}</option>)}
+            <option value="__new__">+ Create new type…</option>
+          </TSelect>
+        ) : (
+          <div style={{ border:'1px solid '+C.border, borderRadius:10, padding:12 }}>
+            <div style={{ display:'flex', gap:6, marginBottom:10 }}>
+              <TInput value={newTypeName} onChange={setNewTypeName} placeholder="New type name…"/>
+              <button onClick={() => { setAddingType(false); setNewTypeName('') }}
+                style={{ width:42, border:'1px solid '+C.border, borderRadius:10, background:'white', color:C.muted, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                <X size={14}/>
+              </button>
+            </div>
+            <div style={{ fontSize:11, fontWeight:700, color:C.muted, marginBottom:7 }}>Export columns for this type</div>
+            <div style={{ display:'flex', flexWrap:'wrap', gap:8, marginBottom:12 }}>
+              {availableColumns.map(c => (
+                <label key={c.key} style={{ display:'flex', alignItems:'center', gap:5 }}>
+                  <input type="checkbox" checked={newTypeColumns.includes(c.key)} onChange={() => toggleNewTypeColumn(c.key)}/>
+                  <span style={{ fontSize:11.5, color:C.navy, fontWeight:600 }}>{c.label}</span>
+                </label>
+              ))}
+            </div>
+            <PrimaryBtn label={addingBusy ? 'Adding...' : 'Add type'} onClick={addCustomType} disabled={addingBusy || !newTypeName.trim()}/>
+          </div>
+        )}
+      </Field>
+
+      <Field label="Format">
+        <TSelect value={format} onChange={setFormat}>
+          <option value="html">HTML (view in app)</option>
+          <option value="xlsx">Excel (XLSX)</option>
+          <option value="pdf">PDF</option>
+        </TSelect>
+      </Field>
+
+      <Field label={`Devices (${devices.length}/${vehicles.length})`}>
+        <div style={{ border:'1px solid '+C.border, borderRadius:10, overflow:'hidden' }}>
+          <div style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 10px', borderBottom:'1px solid '+C.border, background:C.bg }}>
+            <Search size={13} color={C.faint}/>
+            <input value={deviceSearch} onChange={e => setDeviceSearch(e.target.value)} placeholder="Search devices…"
+              style={{ flex:1, border:'none', outline:'none', background:'none', fontSize:13, color:C.navy }}/>
+            <button onClick={toggleAllDevices} style={{ border:'none', background:'none', color:C.blue, fontSize:11.5, fontWeight:700, cursor:'pointer' }}>
+              {devices.length === vehicles.length ? 'Clear' : 'All'}
+            </button>
+          </div>
+          <div style={{ maxHeight:180, overflowY:'auto' }}>
+            {filteredVehicles.map(v => (
+              <label key={v.vehicle_id} style={{ display:'flex', alignItems:'center', gap:10, padding:'9px 12px', borderBottom:'1px solid '+C.border, cursor:'pointer' }}>
+                <input type="checkbox" checked={devices.includes(v.vehicle_id)} onChange={() => toggleDevice(v.vehicle_id)}/>
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ color:C.navy, fontSize:13, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{v.name}</div>
+                  <div style={{ color:C.faint, fontSize:11 }}>{v.plate || '—'}</div>
+                </div>
+              </label>
+            ))}
+            {filteredVehicles.length === 0 && <div style={{ padding:16, textAlign:'center', color:C.faint, fontSize:12 }}>No matching devices</div>}
+          </div>
+        </div>
+      </Field>
+
+      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
+        <Field label="Speed limit (km/h)"><TInput type="number" value={speedLimit} onChange={setSpeedLimit} placeholder="None"/></Field>
+        <Field label="Stops">
+          <TSelect value={stops} onChange={setStops}>
+            <option value="all">All stops</option>
+            <option value="significant">Significant only</option>
+          </TSelect>
+        </Field>
+      </div>
+
+      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
+        <Field label="Metas">
+          <TSelect value={metas} onChange={setMetas}>
+            <option value="none">None</option>
+            <option value="driver">Driver</option>
+            <option value="group">Vehicle group</option>
+          </TSelect>
+        </Field>
+        <div style={{ display:'flex', alignItems:'flex-end', paddingBottom:14 }}>
+          <label style={{ display:'flex', alignItems:'center', gap:8, cursor:'pointer' }}>
+            <input type="checkbox" checked={skipBlank} onChange={e => setSkipBlank(e.target.checked)}/>
+            <span style={{ fontSize:12.5, color:C.navy, fontWeight:600 }}>Skip blank results</span>
+          </label>
+        </div>
+      </div>
+
+      <div style={{ display:'flex', gap:10, marginTop:6 }}>
+        <GhostBtn label="Cancel" onClick={onClose}/>
+        <PrimaryBtn label={saving ? 'Generating...' : 'Generate'} onClick={save} disabled={!canSave}/>
+      </div>
+    </Sheet>
+  )
+}
+
+// Read-only viewer for an HTML-format report — one card per device with
+// its computed columns, plus a button to download the same HTML file
+// desktop would produce.
+function ReportViewSheet({ report, data, onClose }) {
+  return (
+    <Sheet title={report.title} onClose={onClose}>
+      <div style={{ color:C.muted, fontSize:12, marginBottom:14 }}>
+        {report.typeLabel || TYPE_LABEL[report.type] || report.type} · {report.from} → {report.to}
+      </div>
+      {(!data || data.rows.length === 0) ? (
+        <div style={{ textAlign:'center', color:C.faint, fontSize:13, padding:30 }}>No data in this period for the selected devices.</div>
+      ) : (
+        <div style={{ display:'flex', flexDirection:'column', gap:10, marginBottom:16 }}>
+          {data.rows.map((row, i) => (
+            <Card key={i} style={{ padding:14 }}>
+              {row.map((v, j) => (
+                <div key={j} style={{ display:'flex', justifyContent:'space-between', padding:'5px 0', borderBottom: j < row.length-1 ? '1px solid '+C.border : 'none' }}>
+                  <span style={{ color:C.muted, fontSize:12 }}>{data.headers[j]}</span>
+                  <span style={{ color:C.navy, fontSize:12.5, fontWeight:600 }}>{v}</span>
+                </div>
+              ))}
+            </Card>
+          ))}
+        </div>
+      )}
+      {data && data.rows.length > 0 && (
+        <PrimaryBtn label="Download HTML" onClick={() => {
+          const filename = report.title.replace(/[^\w.-]+/g, '_')
+          downloadHTML(`${filename}.html`, report.title, data.headers, data.rows)
+        }}/>
+      )}
+    </Sheet>
   )
 }
 
