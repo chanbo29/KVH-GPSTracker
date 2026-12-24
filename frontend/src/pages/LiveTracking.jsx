@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Car, Navigation, Wifi, WifiOff, Battery, Gauge,
   MapPin, X, RefreshCw, Users, Search,
-  ChevronLeft, ChevronRight, ChevronDown, User, Layers, Clock,
+  ChevronLeft, ChevronRight, ChevronDown, User, Layers, Clock, AlertTriangle,
 } from 'lucide-react'
 import carIconUrl   from '../assets/vehicle-icons/car.png'
 import motorIconUrl from '../assets/vehicle-icons/motor.png'
@@ -420,6 +420,7 @@ export default function LiveTracking() {
   const [loading,  setLoading]  = useState(true)
   const [open,     setOpen]     = useState(true)
   const [lastSync, setLastSync] = useState(null)
+  const [limitAlert, setLimitAlert] = useState(null)
   const [mapReady, setMapReady] = useState(false)
   // Current map zoom -- below CLUSTER_LABEL_ZOOM, individual vehicle
   // labels/pulses are suppressed since their pins are clustered together
@@ -652,8 +653,17 @@ export default function LiveTracking() {
   const fetch = useCallback(async () => {
     try {
       const d = await api.vehicles.list()
-      setVehicles(d); setLastSync(new Date()); setLoading(false); return d
-    } catch { setLoading(false); return [] }
+      setVehicles(d); setLastSync(new Date()); setLoading(false); setLimitAlert(null); return d
+    } catch (err) {
+      setLoading(false)
+      // A 429 from the per-user request-limit throttle reads like
+      // "Request was throttled. Expected available in 3600 seconds." --
+      // surface that here instead of just failing live tracking silently,
+      // since this page polls every 5s and is usually the first thing a
+      // limited user notices breaking.
+      if (/throttled/i.test(err?.message || '')) setLimitAlert(err.message)
+      return []
+    }
   }, [])
 
   const syncMarkers = useCallback((data) => {
@@ -976,6 +986,26 @@ export default function LiveTracking() {
         }
         .kvh-dot-live{ animation:kvhDotLive 1.6s ease-out infinite; }
       `}</style>
+
+      {/* Your account hit its API request limit -- live tracking can't
+          refresh until it resets. Shown here (not just a toast) because
+          this is the page where that becomes obvious first. */}
+      {limitAlert && (
+        <div style={{
+          position:'absolute', top:16, left:'50%', transform:'translateX(-50%)', zIndex:100,
+          display:'flex', alignItems:'center', gap:10, maxWidth:480,
+          background:'#FEF2F2', border:'1.5px solid #FCA5A5', color:'#991B1B',
+          borderRadius:12, padding:'11px 16px', fontSize:13, fontWeight:600,
+          boxShadow:'0 10px 28px rgba(15,23,42,.16)',
+        }}>
+          <AlertTriangle size={17} style={{ flexShrink:0 }} />
+          <span style={{ flex:1 }}>Request limit reached — live tracking will resume once it resets.</span>
+          <button onClick={() => setLimitAlert(null)}
+            style={{ background:'none', border:'none', cursor:'pointer', color:'#991B1B', display:'flex', flexShrink:0, padding:2 }}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
 
       {/* ════════════════════════════════════════════════════
           SIDEBAR
