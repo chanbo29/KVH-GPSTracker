@@ -704,11 +704,15 @@ export default function UsersPage() {
                         placeholder="Unlimited"
                         style={{ width:'100%', padding:'10px 12px', border:BORDER, borderRadius:8, fontSize:13, color:C.navy, outline:'none', boxSizing:'border-box' }} />
                     </div>
-                    <Select value={userForm.request_limit_period} onChange={setUF('request_limit_period')}>
-                      <option value="day">Per Day</option>
-                      <option value="month">Per Month</option>
-                      <option value="year">Per Year</option>
-                    </Select>
+                    <Select
+                      value={userForm.request_limit_period}
+                      onChange={setUF('request_limit_period')}
+                      options={[
+                        { value:'day',   label:'Per Day' },
+                        { value:'month', label:'Per Month' },
+                        { value:'year',  label:'Per Year' },
+                      ]}
+                    />
                   </div>
                   <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
                     {userForm.request_limit
