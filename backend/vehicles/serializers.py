@@ -212,15 +212,21 @@ class ClientSerializer(serializers.ModelSerializer):
     class Meta:
         model  = Client
         fields = ['client_id', 'name', 'username', 'email', 'password',
-                  'role', 'status', 'permissions', 'vehicle_group', 'last_login', 'created_at']
-        read_only_fields = ['client_id', 'created_at']
+                  'role', 'status', 'permissions', 'vehicle_group', 'last_login', 'created_at',
+                  'request_limit', 'request_limit_period', 'request_count', 'request_count_reset_at']
+        read_only_fields = ['client_id', 'created_at', 'request_count', 'request_count_reset_at']
         extra_kwargs = {
-            'password':   { 'required': False, 'default': '',      'allow_blank': True },
+            # write_only: a saved (hashed) password is never sent back out in
+            # a GET response -- ClientViewSet.create/update handle hashing
+            # and writing it themselves, this serializer never writes it.
+            'password':   { 'required': False, 'default': '', 'allow_blank': True, 'write_only': True },
             'role':       { 'required': False, 'default': 'staff'  },
             'status':     { 'required': False, 'default': 'active' },
             'last_login': { 'required': False, 'default': 'Never'  },
             'email':      { 'required': False, 'default': '',      'allow_blank': True },
             'vehicle_group': { 'required': False, 'default': '',   'allow_blank': True },
+            'request_limit': { 'required': False, 'allow_null': True },
+            'request_limit_period': { 'required': False, 'default': 'month' },
         }
 
     def get_permissions(self, obj):

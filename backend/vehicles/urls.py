@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     VehicleViewSet, DriverViewSet, AlertViewSet,
     GPSDeviceViewSet, ClientViewSet, GeofenceViewSet,
-    client_login,
+    client_login, client_logout,
     MaintenanceLogViewSet, FuelLogViewSet,
     SparePartViewSet, StockMovementViewSet,
     VehicleDocumentViewSet, ExpenseViewSet,
@@ -29,5 +29,6 @@ router.register(r'reports',         SavedReportViewSet,      basename='savedrepo
 urlpatterns = [
     # ⚠️ Login MUST be before router — router intercepts clients/login/ otherwise
     path('clients/login/', client_login, name='client-login'),
+    path('clients/logout/', client_logout, name='client-logout'),
     path('', include(router.urls)),
 ]

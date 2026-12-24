@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus, Search, Edit, Trash2, Check, Eye, EyeOff, X,
-         Shield, User, Users, Lock, Mail, Settings, Car } from 'lucide-react'
+         Shield, User, Users, Lock, Mail, Settings, Car, Gauge } from 'lucide-react'
 import { C }       from '../constants/colors.js'
 import { useApi }  from '../hooks/useApi.js'
 import { api }     from '../api/client.js'
@@ -93,7 +93,7 @@ const loadRoles = () => {
 }
 const saveRoles = roles => localStorage.setItem('kvh_roles', JSON.stringify(roles))
 
-const INIT_USER = { username:'', email:'', password:'', role_id:'', role:'staff', status:'active', permissions:[], vehicle_group:'' }
+const INIT_USER = { username:'', email:'', password:'', role_id:'', role:'staff', status:'active', permissions:[], vehicle_group:'', request_limit:'', request_limit_period:'month' }
 // vehicle_group is stored as a single comma-separated string (a user can belong to more than one group)
 const splitGroups = s => (s || '').split(',').map(x => x.trim()).filter(Boolean)
 const joinGroups  = arr => arr.join(',')
@@ -268,6 +268,8 @@ export default function UsersPage() {
         status:      'active',
         permissions: userForm.is_admin ? ALL_PAGES.map(p => p.key) : (selectedRole ? selectedRole.permissions : []),
         vehicle_group: userForm.is_admin ? '' : (userForm.vehicle_group || ''),
+        request_limit: userForm.is_admin ? null : (userForm.request_limit === '' ? null : Number(userForm.request_limit)),
+        request_limit_period: userForm.request_limit_period || 'month',
       }
       if (userForm.password) payload.password = userForm.password
       if (modal === 'add-user') {
@@ -308,7 +310,7 @@ export default function UsersPage() {
   }
 
   const openAddUser  = ()   => { setUserForm(INIT_USER); setShowPass(false); setVehicleGroupCustom(false); setModal('add-user') }
-  const openEditUser = row  => { setUserForm({ ...row, password:'', role_id:'', is_admin: row.role==='admin', permissions: Array.isArray(row.permissions) ? row.permissions : [], vehicle_group: row.vehicle_group || '' }); setShowPass(false); setVehicleGroupCustom(false); setModal('edit-user') }
+  const openEditUser = row  => { setUserForm({ ...row, password:'', role_id:'', is_admin: row.role==='admin', permissions: Array.isArray(row.permissions) ? row.permissions : [], vehicle_group: row.vehicle_group || '', request_limit: row.request_limit ?? '', request_limit_period: row.request_limit_period || 'month' }); setShowPass(false); setVehicleGroupCustom(false); setModal('edit-user') }
   const openAddRole  = ()   => { setRoleForm(INIT_ROLE); setEditRoleId(null); setModal('add-role') }
   const openEditRole = role => { setRoleForm({ name: role.name, permissions: role.permissions }); setEditRoleId(role.id); setModal('add-role') }
 
@@ -684,6 +686,39 @@ export default function UsersPage() {
               )}
             </div>
 
+            <div style={{ marginBottom:16 }}>
+              <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:6, display:'flex', alignItems:'center', gap:8 }}>
+                <div style={{ width:24, height:24, borderRadius:6, background:'#EFF6FF', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                  <Gauge size={13} color={C.accent} />
+                </div>
+                Request Limit
+              </div>
+              {userForm.is_admin ? (
+                <div style={{ color:C.faint, fontSize:11.5, padding:'8px 2px' }}>Admins are never limited.</div>
+              ) : (
+                <>
+                  <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
+                    <div>
+                      <input type="number" min="0" value={userForm.request_limit}
+                        onChange={e => setUF('request_limit')(e.target.value)}
+                        placeholder="Unlimited"
+                        style={{ width:'100%', padding:'10px 12px', border:BORDER, borderRadius:8, fontSize:13, color:C.navy, outline:'none', boxSizing:'border-box' }} />
+                    </div>
+                    <Select value={userForm.request_limit_period} onChange={setUF('request_limit_period')}>
+                      <option value="day">Per Day</option>
+                      <option value="month">Per Month</option>
+                      <option value="year">Per Year</option>
+                    </Select>
+                  </div>
+                  <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
+                    {userForm.request_limit
+                      ? `This user's API requests are capped at ${userForm.request_limit} per ${userForm.request_limit_period}. Leave blank for unlimited.`
+                      : 'Leave blank for unlimited requests.'}
+                  </div>
+                </>
+              )}
+            </div>
+
             <div style={{ display:'flex', gap:8, justifyContent:'flex-end' }}>
               <Btn onClick={() => { setModal(null); setUserForm(INIT_USER) }}>Cancel</Btn>
               <Btn variant="primary" onClick={saveUser} disabled={saving||!userForm.username||!userForm.email}>
@@ -781,6 +816,23 @@ export default function UsersPage() {
             ) : (
               <div style={{ display:'flex', flexWrap:'wrap', gap:6 }}>
                 {splitGroups(viewU.vehicle_group).map(g => <Badge key={g} status="online" label={g} />)}
+              </div>
+            )}
+          </div>
+
+          <div style={{ marginBottom:16 }}>
+            <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:10 }}>Request Limit</div>
+            {viewU.role === 'admin' || !viewU.request_limit ? (
+              <div style={{ color:C.muted, fontSize:13 }}>Unlimited</div>
+            ) : (
+              <div>
+                <div style={{ display:'flex', justifyContent:'space-between', marginBottom:6, fontSize:12.5 }}>
+                  <span style={{ color:C.muted }}>{viewU.request_count ?? 0} / {viewU.request_limit} used this {viewU.request_limit_period}</span>
+                  <span style={{ color:C.accent, fontWeight:700 }}>{Math.min(100, Math.round(((viewU.request_count ?? 0) / viewU.request_limit) * 100))}%</span>
+                </div>
+                <div style={{ height:7, background:C.bg, borderRadius:4, overflow:'hidden' }}>
+                  <div style={{ height:'100%', width:Math.min(100, ((viewU.request_count ?? 0) / viewU.request_limit) * 100)+'%', background:C.accent, borderRadius:4 }} />
+                </div>
               </div>
             )}
           </div>

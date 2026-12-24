@@ -4,8 +4,15 @@ from decouple import config
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY  = config('SECRET_KEY', default='django-insecure-gps-dev-key')
-DEBUG       = config('DEBUG', default=True, cast=bool)
-ALLOWED_HOSTS = ['*']
+# Defaults to False now (production-safe) -- local dev's own .env sets
+# DEBUG=True explicitly, so this only changes behaviour for a deployment
+# that never set the variable at all, which should never be running with
+# debug pages/tracebacks exposed to the internet.
+DEBUG       = config('DEBUG', default=False, cast=bool)
+# '*' accepted a Host header for any domain at all. Override with a
+# comma-separated ALLOWED_HOSTS env var if this ever moves behind a real
+# domain name instead of the bare VPS IP.
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='208.122.29.50,localhost,127.0.0.1').split(',')
 
 # Vehicle/photo fields store images as base64 data-URLs directly on the
 # model (see carmaint VehicleRoster.photo), so a single JSON request body
@@ -76,13 +83,31 @@ DATABASES = {
 # Drivers/GPSLogs tables in kvh_gpstracker — one database, no router needed.
 
 # ── REST Framework ─────────────────────────────────────────────────────────────
+# Used to be AllowAny on every endpoint -- anyone on the internet, logged
+# in or not, could read or write every vehicle/user/GPS log. Every request
+# now needs the token issued by /clients/login/ (see vehicles/auth.py),
+# except that login endpoint itself which opts out explicitly.
 REST_FRAMEWORK = {
-    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.AllowAny'],
+    'DEFAULT_AUTHENTICATION_CLASSES': ['vehicles.auth.ClientTokenAuthentication'],
+    'DEFAULT_PERMISSION_CLASSES':     ['rest_framework.permissions.IsAuthenticated'],
+    'DEFAULT_THROTTLE_CLASSES':       ['vehicles.throttling.ClientRequestLimitThrottle'],
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '10/min',  # brute-force guard on the login endpoint, keyed by IP
+    },
     'DEFAULT_RENDERER_CLASSES':   ['rest_framework.renderers.JSONRenderer'],
 }
 
 # ── CORS ───────────────────────────────────────────────────────────────────────
-CORS_ALLOW_ALL_ORIGINS = True
+# Used to accept a request from ANY website, which combined with the open
+# API above meant any page on the internet could call it from a visitor's
+# browser. Restricted to where the app is actually served from -- override
+# with a comma-separated CORS_ALLOWED_ORIGINS env var if a domain gets
+# pointed at this server later.
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS = config(
+    'CORS_ALLOWED_ORIGINS',
+    default='http://208.122.29.50,http://localhost:5173,http://127.0.0.1:5173'
+).split(',')
 
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE     = 'Asia/Phnom_Penh'

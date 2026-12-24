@@ -49,23 +49,15 @@ import CmVehicleSettings from './pages/carmaint/CmVehicleSettings.jsx'
 import About      from './pages/About.jsx'
 import ConfigInfo from './pages/ConfigInfo.jsx'
 import { setCurrentUser } from './lib/currentUser.js'
+import { UNAUTHORIZED_EVENT } from './lib/authToken.js'
 
-/* ── Admin fallback ──────────────────────────────────────────── */
-const ADMIN_USER = {
-  client_id:   0,
-  username:    'admin',
-  name:        'Admin KVH',
-  email:       'admin@kvh.com',
-  role:        'admin',
-  status:      'active',
-  vehicle_group: '',   // admin is never restricted to one vehicle group
-  permissions: [
-    'dashboard','live','vehicles','history','alerts',
-    'geofences','reports','devices','users','settings',
-    'maintenance','fuel','menu','spareparts','documents','expenses',
-    'cmOtherWork','cmVehicleRoster','cmMaintenanceRecords','cmReminders','cmFeePayments','cmTaxPayments','cmOilChanges','cmFuelRefills','cmGearboxOilChanges','cmDifferentialOilChanges','cmMiscRepairCosts','cmVehiclesUnderRepair','cmFuelStations','cmVehicleUsers','cmVehicleUserChanges','cmOutstandingInvoices','cmExchangeRates','cmExpensePersons','cmVehicleSettings',
-  ],
-}
+// The hardcoded admin/admin1234 client-side bypass that used to live here
+// is gone -- it let anyone who opened the browser's dev tools read the
+// master password straight out of the bundled JS and sign in without
+// ever touching the database. A real 'admin' account now exists in the
+// DB instead (created automatically by migration 0015 the first time
+// this deploys) with the same starting password -- change it from the
+// Users page right after deploying this.
 
 /* ── Persistent login ────────────────────────────────────────────
    Stored in localStorage (survives closing the browser/tab) with a
@@ -248,14 +240,6 @@ export default function App() {
     setLoginBusy(true)
 
     try {
-      /* 1 — Admin fallback (no DB needed) */
-      if (username.trim() === 'admin' && password === 'admin1234') {
-        setUser(ADMIN_USER)
-        setPage('dashboard')
-        return   // ← App re-renders, Login unmounts automatically
-      }
-
-      /* 2 — Django DB login */
       const res = await api.clients.login({ username: username.trim(), password })
 
       // client_login returns a FLAT object:
@@ -282,11 +266,30 @@ export default function App() {
   }
 
   /* ── LOGOUT ────────────────────────────────────────────── */
-  const handleLogout = useCallback(() => {
+  // Local-only: drops the UI back to the login screen without calling the
+  // API. Used both by the user-initiated logout below and by the forced
+  // one -- a forced logout already happened *because* a request came back
+  // 401, so calling the logout endpoint again there would just 401 again.
+  const localLogout = useCallback(() => {
     setUser(null)
     setPage('dashboard')
     clearSession()
   }, [])
+
+  const handleLogout = useCallback(() => {
+    localLogout()
+    api.clients.logout().catch(() => {})  // best-effort: invalidates the token server-side too
+  }, [localLogout])
+
+  /* ── Forced logout ─────────────────────────────────────────
+     Fired by api/client.js whenever a request comes back 401 -- the
+     token is already cleared by that point, this just makes sure the UI
+     actually drops back to the login screen instead of sitting on a
+     page where every action silently fails from then on. ──────────── */
+  useEffect(() => {
+    window.addEventListener(UNAUTHORIZED_EVENT, localLogout)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, localLogout)
+  }, [localLogout])
 
   /* ── Navigate with guard ───────────────────────────────── */
   const navigate = useCallback((id) => {

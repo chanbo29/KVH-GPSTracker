@@ -1,12 +1,26 @@
 import { restrictedGroups, filterVehiclesByGroup } from '../lib/currentUser.js'
+import { getToken, setToken, clearToken, notifyUnauthorized } from '../lib/authToken.js'
 
 const BASE = '/api'
 
 async function request(url, options = {}) {
+  const token = getToken()
   const res = await fetch(`${BASE}${url}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Token ${token}` } : {}),
+    },
     ...options,
   })
+
+  // The API now requires a valid login token on every request (it used to
+  // accept everything with none at all) -- a 401 here means that token is
+  // missing/invalid/expired, so there's no point retrying: clear it and
+  // send the app back to the login screen.
+  if (res.status === 401) {
+    clearToken()
+    notifyUnauthorized()
+  }
 
   if (!res.ok) {
     // The server usually returns a JSON error body, but a request that
@@ -128,10 +142,22 @@ export const api = {
 
   clients: {
     list:   ()           => get('/clients/'),
+    get:    (id)         => get(`/clients/${id}/`),
     create: (data)       => post('/clients/', data),
     update: (id, data)   => patch(`/clients/${id}/`, data),
     delete: (id)         => del(`/clients/${id}/`),
-    login:  (data)       => post('/clients/login/', data),
+    login:  async (data) => {
+      const res = await post('/clients/login/', data)
+      if (res?.token) setToken(res.token)
+      return res
+    },
+    // Best-effort -- the token is cleared client-side (and the session
+    // forgotten) regardless of whether this call succeeds, so a logout
+    // always works even if the request itself fails.
+    logout: async () => {
+      try { await post('/clients/logout/', {}) } catch {}
+      clearToken()
+    },
   },
 
   geofences: {

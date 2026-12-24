@@ -1,12 +1,16 @@
 import json
+import secrets
 import datetime
 import pytz
 from django.utils import timezone
+from django.contrib.auth.hashers import make_password, identify_hasher
 from rest_framework import viewsets, status
-from rest_framework.decorators import action, api_view
+from rest_framework.decorators import action, api_view, authentication_classes, permission_classes, throttle_classes
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.generics import get_object_or_404
 from django.db import IntegrityError, models as djmodels
+from .throttling import LoginRateThrottle
 from .models import MaintenanceLog, FuelLog
 from .serializers import MaintenanceLogSerializer, FuelLogSerializer
 from .models import SparePart, StockMovement, VehicleDocument, Expense
@@ -152,7 +156,13 @@ class VehicleViewSet(viewsets.ModelViewSet):
         days = sorted({ts.astimezone(CAMBODIA_TZ).date().isoformat() for ts in timestamps})
         return Response(days)
 
-    @action(detail=False, methods=['post'], url_path='receive-gps')
+    # Called directly by the GPS trackers' own backend relay (not a
+    # logged-in Client), so this one endpoint must stay open even
+    # after the rest of the API requires a token -- otherwise every
+    # vehicle's live position would stop updating the moment auth
+    # was turned on.
+    @action(detail=False, methods=['post'], url_path='receive-gps',
+            authentication_classes=[], permission_classes=[AllowAny])
     def receive_gps(self, request):
         ser = ReceiveGPSSerializer(data=request.data)
         if not ser.is_valid():
@@ -283,6 +293,17 @@ class GPSDeviceViewSet(viewsets.ModelViewSet):
     serializer_class = GPSDeviceSerializer
 
 
+def _parse_request_limit(value):
+    """'' / None / 0 all mean unlimited (stored as NULL)."""
+    if value in (None, '', 'null'):
+        return None
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
 # ── Client ────────────────────────────────────────────────────
 class ClientViewSet(viewsets.ModelViewSet):
     queryset         = Client.objects.all()
@@ -311,12 +332,16 @@ class ClientViewSet(viewsets.ModelViewSet):
                 name        = request.data.get('name', ''),
                 username    = request.data.get('username', ''),
                 email       = request.data.get('email', ''),
-                password    = request.data.get('password', ''),
+                # Hashed on the way in -- see Client.set_password(). The
+                # password field is never stored or returned in plain text.
+                password    = make_password(request.data.get('password', '')),
                 role        = request.data.get('role', 'staff'),
                 status      = request.data.get('status', 'active'),
                 permissions = perms_json,
                 vehicle_group = request.data.get('vehicle_group', ''),
                 last_login  = 'Never',
+                request_limit        = _parse_request_limit(request.data.get('request_limit')),
+                request_limit_period = request.data.get('request_limit_period') or 'month',
             )
             client.save()
             print(f"=== CREATED: {client.name} | Perms: {client.permissions} ===")
@@ -345,9 +370,18 @@ class ClientViewSet(viewsets.ModelViewSet):
         if 'vehicle_group' in request.data:
             instance.vehicle_group = request.data['vehicle_group']
 
-        # Only update password if provided
+        # Only update password if provided -- hashed, never stored plain.
         if 'password' in request.data and request.data['password']:
-            instance.password = request.data['password']
+            instance.password = make_password(request.data['password'])
+
+        if 'request_limit' in request.data:
+            instance.request_limit = _parse_request_limit(request.data['request_limit'])
+            # A changed limit should apply from a clean window, not carry
+            # over whatever count/reset-time the old limit had.
+            instance.request_count = 0
+            instance.request_count_reset_at = None
+        if 'request_limit_period' in request.data and request.data['request_limit_period']:
+            instance.request_limit_period = request.data['request_limit_period']
 
         # Convert permissions list to JSON string
         if 'permissions' in request.data:
@@ -383,7 +417,13 @@ class GeofenceViewSet(viewsets.ModelViewSet):
 
 
 # ── Client Login ──────────────────────────────────────────────
+# No auth required to reach this (you don't have a token yet) -- but it IS
+# rate-limited per-IP (LoginRateThrottle, see settings.py DEFAULT_THROTTLE_RATES
+# for the 'login' scope) so it can't be used to brute-force passwords.
 @api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
 def client_login(request):
     username = request.data.get('username', '').strip()
     password = request.data.get('password', '').strip()
@@ -412,16 +452,30 @@ def client_login(request):
             status=400
         )
 
-    if client.password != password:
+    if not client.verify_password(password):
         print(f"=== WRONG PASSWORD: {username} ===")
         return Response(
             {'error': 'Invalid username or password'},
             status=400
         )
 
+    # verify_password() accepts a not-yet-migrated plaintext row (see
+    # Client.verify_password) -- the moment one logs in successfully,
+    # re-save it hashed so it's never stored in plain text again.
+    try:
+        identify_hasher(client.password)
+    except ValueError:
+        client.set_password(password)
+        client.save(update_fields=['password'])
+
+    # Issue a fresh token -- this both logs the device in and silently
+    # invalidates whatever token this account had before (e.g. an old
+    # browser session), same as rotating credentials on every login.
+    token = secrets.token_hex(32)
+
     # Update last login — Cambodia time (UTC+7)
     Client.objects.filter(pk=client.client_id).update(
-        last_login=cambodia_now()
+        last_login=cambodia_now(), auth_token=token
     )
 
     # Parse permissions
@@ -454,8 +508,22 @@ def client_login(request):
         'status':      client.status,
         'permissions': perms,
         'vehicle_group': vehicle_group,
+        'token':       token,
+        'request_limit':        client.request_limit,
+        'request_limit_period': client.request_limit_period,
     })
- 
+
+
+# ── Client Logout ─────────────────────────────────────────────
+# Requires a valid token (so it can clear the right one); clearing it here
+# means that exact token stops working immediately, everywhere it's in use.
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def client_logout(request):
+    Client.objects.filter(pk=request.user.client_id).update(auth_token=None)
+    return Response(status=204)
+
+
 class MaintenanceLogViewSet(viewsets.ModelViewSet):
     queryset         = MaintenanceLog.objects.all()
     serializer_class = MaintenanceLogSerializer

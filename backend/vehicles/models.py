@@ -1,4 +1,5 @@
 from django.db import models
+from django.contrib.auth.hashers import make_password, check_password, identify_hasher
 
 
 class Vehicle(models.Model):
@@ -127,8 +128,49 @@ class Client(models.Model):
     last_login  = models.CharField(max_length=50,  db_column='LastLogin',   default='Never')
     created_at  = models.DateTimeField(auto_now_add=True, db_column='CreatedAt')
 
+    # ── Login security ──────────────────────────────────────────
+    # Issued on a successful /clients/login/ call and sent back on every
+    # later request as `Authorization: Token <auth_token>` (see
+    # vehicles/auth.py) -- the API used to accept every request with no
+    # credential at all, so this is what actually locks it down now.
+    # Cleared (regenerated) on every fresh login, so an old token from a
+    # previous device/browser stops working once a new one is issued.
+    auth_token = models.CharField(max_length=64, unique=True, null=True, blank=True, db_column='AuthToken')
+
+    # ── Per-user request limit ──────────────────────────────────
+    # Set by an admin on the Add/Edit User form. `request_limit` of None
+    # (or 0) means unlimited. The window resets itself the first time it's
+    # checked after `request_count_reset_at` has passed -- see
+    # vehicles/throttling.py for the enforcement side. Admin accounts are
+    # always exempt regardless of what's stored here (enforced in the
+    # throttle, same convention as the vehicle_group restriction above).
+    REQUEST_LIMIT_PERIODS = [('day', 'Day'), ('month', 'Month'), ('year', 'Year')]
+    request_limit         = models.PositiveIntegerField(null=True, blank=True, db_column='RequestLimit')
+    request_limit_period  = models.CharField(max_length=10, choices=REQUEST_LIMIT_PERIODS, default='month', db_column='RequestLimitPeriod')
+    request_count         = models.PositiveIntegerField(default=0, db_column='RequestCount')
+    request_count_reset_at = models.DateTimeField(null=True, blank=True, db_column='RequestCountResetAt')
+
     class Meta:
         db_table = 'Clients'
+
+    # ── Password helpers ─────────────────────────────────────────
+    # Client.password used to be stored and compared as plain text. These
+    # wrap Django's own salted-hash machinery (the same one auth.User uses)
+    # so new/changed passwords are always hashed going forward, while
+    # `verify_password` still accepts an old, not-yet-migrated plaintext
+    # value on its way in (see client_login in views.py, which re-hashes
+    # it the moment that happens).
+    def set_password(self, raw_password):
+        self.password = make_password(raw_password)
+
+    def verify_password(self, raw_password):
+        try:
+            identify_hasher(self.password)
+        except ValueError:
+            # Not a recognised hash format -- a legacy plaintext row from
+            # before this field was hashed. Compare directly.
+            return self.password == raw_password
+        return check_password(raw_password, self.password)
 
 
 class Geofence(models.Model):
