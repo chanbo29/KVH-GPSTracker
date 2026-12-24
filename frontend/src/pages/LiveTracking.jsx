@@ -69,6 +69,13 @@ function sinceLabel(iso) {
   return `${days}d ${hrs % 24}h`
 }
 
+function resetTimeLabel(date) {
+  const time = date.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' })
+  const sameDay = date.toDateString() === new Date().toDateString()
+  if (sameDay) return `Resets at ${time}`
+  return `Resets at ${time}, ${date.toLocaleDateString([], { month:'short', day:'numeric' })}`
+}
+
 function animateMarker(marker, lat, lng, ms = 450) {
   const cur  = marker.getPosition()
   const from = { lat: cur.lat(), lng: cur.lng() }
@@ -660,8 +667,14 @@ export default function LiveTracking() {
       // "Request was throttled. Expected available in 3600 seconds." --
       // surface that here instead of just failing live tracking silently,
       // since this page polls every 5s and is usually the first thing a
-      // limited user notices breaking.
-      if (/throttled/i.test(err?.message || '')) setLimitAlert(err.message)
+      // limited user notices breaking. Turn the "seconds left" into an
+      // actual reset time/date so it reads like "Resets at 12:00 AM"
+      // instead of a countdown of raw seconds.
+      const msg = err?.message || ''
+      if (/throttled/i.test(msg)) {
+        const m = msg.match(/available in (\d+) second/i)
+        setLimitAlert(m ? new Date(Date.now() + Number(m[1]) * 1000) : true)
+      }
       return []
     }
   }, [])
@@ -999,7 +1012,10 @@ export default function LiveTracking() {
           boxShadow:'0 10px 28px rgba(15,23,42,.16)',
         }}>
           <AlertTriangle size={17} style={{ flexShrink:0 }} />
-          <span style={{ flex:1 }}>Request limit reached — live tracking will resume once it resets.</span>
+          <span style={{ flex:1 }}>
+            Request limit reached — live tracking is paused.
+            {limitAlert instanceof Date && <> <strong>{resetTimeLabel(limitAlert)}</strong>.</>}
+          </span>
           <button onClick={() => setLimitAlert(null)}
             style={{ background:'none', border:'none', cursor:'pointer', color:'#991B1B', display:'flex', flexShrink:0, padding:2 }}>
             <X size={15} />
