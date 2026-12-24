@@ -76,6 +76,17 @@ function resetTimeLabel(date) {
   return `Resets at ${time}, ${date.toLocaleDateString([], { month:'short', day:'numeric' })}`
 }
 
+function countdownLabel(date) {
+  const secs = Math.max(0, Math.round((date.getTime() - Date.now()) / 1000))
+  if (secs <= 0) return 'any moment'
+  const h = Math.floor(secs / 3600)
+  const m = Math.floor((secs % 3600) / 60)
+  const s = secs % 60
+  if (h > 0) return `${h}h ${m}m ${s}s`
+  if (m > 0) return `${m}m ${s}s`
+  return `${s}s`
+}
+
 function animateMarker(marker, lat, lng, ms = 450) {
   const cur  = marker.getPosition()
   const from = { lat: cur.lat(), lng: cur.lng() }
@@ -1014,7 +1025,12 @@ export default function LiveTracking() {
           <AlertTriangle size={17} style={{ flexShrink:0 }} />
           <span style={{ flex:1 }}>
             Request limit reached — live tracking is paused.
-            {limitAlert instanceof Date && <> <strong>{resetTimeLabel(limitAlert)}</strong>.</>}
+            {limitAlert instanceof Date && (
+              <>
+                {' '}Back in <strong>{countdownLabel(limitAlert)}</strong>
+                {' '}<span style={{ opacity:.75, fontWeight:500 }}>({resetTimeLabel(limitAlert)})</span>
+              </>
+            )}
           </span>
           <button onClick={() => setLimitAlert(null)}
             style={{ background:'none', border:'none', cursor:'pointer', color:'#991B1B', display:'flex', flexShrink:0, padding:2 }}>
