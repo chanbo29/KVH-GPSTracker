@@ -305,6 +305,25 @@ def _parse_request_limit(value):
     return n if n > 0 else None
 
 
+def _friendly_integrity_error(exc):
+    """Turn a raw MySQL duplicate-key error into something a user can
+    actually act on, e.g. "Duplicate entry 'chanbo' for key 'Username'"
+    becomes "That username is already taken."."""
+    import re
+    msg = str(exc)
+    m = re.search(r"Duplicate entry '(.+?)' for key '([^']+)'", msg)
+    if m:
+        key = m.group(2).lower()
+        if 'username' in key:
+            field = 'username'
+        elif 'email' in key:
+            field = 'email'
+        else:
+            field = 'value'
+        return f"That {field} is already taken. Please choose a different one."
+    return "Could not save this user -- please check the details and try again."
+
+
 # ── Client ────────────────────────────────────────────────────
 class ClientViewSet(viewsets.ModelViewSet):
     queryset         = Client.objects.all()
@@ -349,6 +368,9 @@ class ClientViewSet(viewsets.ModelViewSet):
             print(f"=== CREATED: {client.name} | Perms: {client.permissions} ===")
             serializer = self.get_serializer(client)
             return Response(serializer.data, status=201)
+        except IntegrityError as e:
+            print(f"=== CREATE INTEGRITY ERROR: {e} ===")
+            return Response({'error': _friendly_integrity_error(e)}, status=400)
         except Exception as e:
             print(f"=== CREATE ERROR: {e} ===")
             return Response({'error': str(e)}, status=400)
@@ -404,7 +426,11 @@ class ClientViewSet(viewsets.ModelViewSet):
                 instance.permissions = '[]'
             print(f"PERMISSIONS SAVING: {instance.permissions}")
 
-        instance.save()
+        try:
+            instance.save()
+        except IntegrityError as e:
+            print(f"=== UPDATE INTEGRITY ERROR: {e} ===")
+            return Response({'error': _friendly_integrity_error(e)}, status=400)
         print(f"=== UPDATE SUCCESS: {instance.name} ===")
         print(f"Role: {instance.role}")
         print(f"Permissions: {instance.permissions}")
