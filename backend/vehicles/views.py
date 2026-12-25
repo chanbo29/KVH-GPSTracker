@@ -74,6 +74,23 @@ class VehicleViewSet(viewsets.ModelViewSet):
         if vstatus: qs = qs.filter(status=vstatus)
         return qs
 
+    def _sync_driver_vehicle(self, vehicle):
+        # Vehicle.owner and Driver.vehicle are two independent free-text
+        # fields matched only by name -- there's no FK between them. The
+        # Vehicles page's driver picker only ever wrote Vehicle.owner, so
+        # a driver assigned this way never got the matching Driver row's
+        # own `vehicle` field updated. That field is what a group-
+        # restricted staff account's driver list is actually filtered on
+        # (see frontend api/client.js drivers.list()), so those drivers
+        # looked like they'd vanished even though they were never lost.
+        #
+        # Free up whichever driver this vehicle's plate used to point to
+        # (covers reassignment and stale data), then point the newly
+        # chosen driver (matched by name) at this vehicle's plate.
+        Driver.objects.filter(vehicle=vehicle.plate).update(vehicle='Unassigned')
+        if vehicle.owner and vehicle.owner != 'Unassigned':
+            Driver.objects.filter(name=vehicle.owner).update(vehicle=vehicle.plate)
+
     def create(self, request, *args, **kwargs):
         print("=== VEHICLE CREATE ===")
         print("DATA:", request.data)
@@ -90,7 +107,21 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 {'imei': ['Another vehicle with no GPS device already exists. Only one vehicle without a device is allowed at a time — attach a device to it first, or give this one an IMEI.']},
                 status=400,
             )
+        self._sync_driver_vehicle(serializer.instance)
         return Response(serializer.data, status=201)
+
+    def update(self, request, *args, **kwargs):
+        partial  = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        self._sync_driver_vehicle(serializer.instance)
+        return Response(serializer.data)
+
+    def partial_update(self, request, *args, **kwargs):
+        kwargs['partial'] = True
+        return self.update(request, *args, **kwargs)
 
     @action(detail=True, methods=['get'], url_path='recent-track')
     def recent_track(self, request, imei=None):
