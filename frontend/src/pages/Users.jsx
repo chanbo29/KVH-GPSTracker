@@ -226,6 +226,7 @@ export default function UsersPage() {
   const [userForm,   setUserForm]   = useState(INIT_USER)
   const [roleForm,   setRoleForm]   = useState(INIT_ROLE)
   const [showPass,   setShowPass]   = useState(false)
+  const [wizardStep, setWizardStep] = useState(1) // 1 Account · 2 Sign-in · 3 Access
   const [viewU,      setViewU]      = useState(null)
   const [saving,     setSaving]     = useState(false)
   const [editRoleId, setEditRoleId] = useState(null)
@@ -310,8 +311,8 @@ export default function UsersPage() {
     catch (err) { toast('Error: ' + err.message, 'error') }
   }
 
-  const openAddUser  = ()   => { setUserForm(INIT_USER); setShowPass(false); setVehicleGroupCustom(false); setModal('add-user') }
-  const openEditUser = row  => { setUserForm({ ...row, password:'', role_id:'', is_admin: row.role==='admin', permissions: Array.isArray(row.permissions) ? row.permissions : [], vehicle_group: row.vehicle_group || '', request_limit: row.request_limit ?? '', request_limit_period: row.request_limit_period || 'month', phone_number: row.phone_number || '' }); setShowPass(false); setVehicleGroupCustom(false); setModal('edit-user') }
+  const openAddUser  = ()   => { setUserForm(INIT_USER); setShowPass(false); setVehicleGroupCustom(false); setWizardStep(1); setModal('add-user') }
+  const openEditUser = row  => { setUserForm({ ...row, password:'', role_id:'', is_admin: row.role==='admin', permissions: Array.isArray(row.permissions) ? row.permissions : [], vehicle_group: row.vehicle_group || '', request_limit: row.request_limit ?? '', request_limit_period: row.request_limit_period || 'month', phone_number: row.phone_number || '' }); setShowPass(false); setVehicleGroupCustom(false); setWizardStep(1); setModal('edit-user') }
   const openAddRole  = ()   => { setRoleForm(INIT_ROLE); setEditRoleId(null); setModal('add-role') }
   const openEditRole = role => { setRoleForm({ name: role.name, permissions: role.permissions }); setEditRoleId(role.id); setModal('add-role') }
 
@@ -525,13 +526,29 @@ export default function UsersPage() {
           <div style={{ position:'relative' }}>
             <SavingOverlay show={saving} />
 
-            <div style={{ marginBottom:20, paddingBottom:20, borderBottom:BORDER }}>
-              <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:14, display:'flex', alignItems:'center', gap:8 }}>
-                <div style={{ width:24, height:24, borderRadius:6, background:C.accentL, display:'flex', alignItems:'center', justifyContent:'center' }}>
-                  <User size={13} color={C.accent} />
-                </div>
-                Account Information
-              </div>
+            {/* ── Step indicator ────────────────────────────────── */}
+            <div style={{ display:'flex', marginBottom:24 }}>
+              {[['Account',User],['Sign-in',MessageCircle],['Access',Shield]].map(([label,Icon], i) => {
+                const n = i + 1
+                const state = n < wizardStep ? 'done' : n === wizardStep ? 'active' : 'todo'
+                const color = state==='done' ? C.green : state==='active' ? C.accent : C.border
+                const textColor = state==='todo' ? C.faint : C.navy
+                return (
+                  <div key={label} style={{ flex:1, textAlign:'center', position:'relative' }}>
+                    {i > 0 && (
+                      <div style={{ position:'absolute', top:13, left:'8%', width:'84%', height:2, background: n <= wizardStep ? C.green : C.border, zIndex:0 }} />
+                    )}
+                    <div style={{ position:'relative', zIndex:1, width:26, height:26, borderRadius:'50%', margin:'0 auto 6px', display:'flex', alignItems:'center', justifyContent:'center', background: state==='todo' ? C.border : color, color: state==='todo' ? C.muted : 'white' }}>
+                      {state === 'done' ? <Check size={13} /> : <Icon size={12} />}
+                    </div>
+                    <div style={{ fontSize:11, fontWeight:700, color:textColor }}>{label}</div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* ── Step 1: Account ──────────────────────────────── */}
+            {wizardStep === 1 && (
               <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'0 16px' }}>
                 <div style={{ marginBottom:14 }}>
                   <label style={{ display:'block', color:C.mid, fontSize:12, fontWeight:600, marginBottom:5 }}>Username *</label>
@@ -562,7 +579,13 @@ export default function UsersPage() {
                     </button>
                   </div>
                 </div>
-                <div style={{ marginBottom:4, gridColumn:'1 / -1' }}>
+              </div>
+            )}
+
+            {/* ── Step 2: Sign-in (Telegram OTP) ───────────────── */}
+            {wizardStep === 2 && (
+              <div>
+                <div style={{ marginBottom:4 }}>
                   <label style={{ display:'block', color:C.mid, fontSize:12, fontWeight:600, marginBottom:5 }}>
                     Phone Number
                     <span style={{ color:C.faint, fontWeight:400, fontSize:11, marginLeft:6 }}>(their real Telegram number, for login codes)</span>
@@ -584,174 +607,200 @@ export default function UsersPage() {
                       </div>
                     )
                   )}
-                </div>
-              </div>
-            </div>
-
-            <div style={{ marginBottom:16 }}>
-              <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:14, display:'flex', alignItems:'center', gap:8 }}>
-                <div style={{ width:24, height:24, borderRadius:6, background:'#EFF6FF', display:'flex', alignItems:'center', justifyContent:'center' }}>
-                  <Shield size={13} color="#1E3A5F" />
-                </div>
-                Assign Role
-              </div>
-              <div style={{ display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:10 }}>
-                <div onClick={() => setUserForm(f => ({ ...f, is_admin:true, role_id:'' }))}
-                  style={{ padding:14, borderRadius:10, cursor:'pointer', border:'2px solid '+(userForm.is_admin?'#1E3A5F':'#E2E8F0'), background: userForm.is_admin?'#1E3A5F08':C.bg, transition:'all .15s' }}>
-                  <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:4 }}>
-                    <Shield size={18} color={userForm.is_admin?'#1E3A5F':C.muted} />
-                    <span style={{ color: userForm.is_admin?'#1E3A5F':C.muted, fontWeight:700, fontSize:14 }}>Admin</span>
-                    {userForm.is_admin && <Check size={14} color="#1E3A5F" style={{ marginLeft:'auto' }} />}
+                  <div style={{ color:C.faint, fontSize:11, marginTop:8, lineHeight:1.5 }}>
+                    Leave this blank to skip Telegram codes — they'll sign in with just their password.
+                    Setting a number doesn't send anything right away: nothing is sent until they message
+                    the bot and share their contact, and the first code only goes out the next time they log in.
                   </div>
-                  <div style={{ color:C.faint, fontSize:11 }}>Full access to all pages</div>
                 </div>
+              </div>
+            )}
 
-                {roles.map(role => {
-                  const isSelected = String(userForm.role_id) === String(role.id) && !userForm.is_admin
-                  return (
-                    <div key={role.id}
-                      onClick={() => setUserForm(f => ({ ...f, is_admin:false, role_id: String(role.id), permissions: role.permissions }))}
-                      style={{ padding:14, borderRadius:10, cursor:'pointer', border:'2px solid '+(isSelected?C.accent:'#E2E8F0'), background: isSelected?C.accentL:C.bg, transition:'all .15s' }}>
+            {/* ── Step 3: Access (Role + Vehicle Group + Limit) ── */}
+            {wizardStep === 3 && (
+              <>
+                <div style={{ marginBottom:16 }}>
+                  <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:14, display:'flex', alignItems:'center', gap:8 }}>
+                    <div style={{ width:24, height:24, borderRadius:6, background:'#EFF6FF', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                      <Shield size={13} color="#1E3A5F" />
+                    </div>
+                    Assign Role
+                  </div>
+                  <div style={{ display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:10 }}>
+                    <div onClick={() => setUserForm(f => ({ ...f, is_admin:true, role_id:'' }))}
+                      style={{ padding:14, borderRadius:10, cursor:'pointer', border:'2px solid '+(userForm.is_admin?'#1E3A5F':'#E2E8F0'), background: userForm.is_admin?'#1E3A5F08':C.bg, transition:'all .15s' }}>
                       <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:4 }}>
-                        <User size={18} color={isSelected?C.accent:C.muted} />
-                        <span style={{ color: isSelected?C.accent:C.muted, fontWeight:700, fontSize:14 }}>{role.name}</span>
-                        {isSelected && <Check size={14} color={C.accent} style={{ marginLeft:'auto' }} />}
+                        <Shield size={18} color={userForm.is_admin?'#1E3A5F':C.muted} />
+                        <span style={{ color: userForm.is_admin?'#1E3A5F':C.muted, fontWeight:700, fontSize:14 }}>Admin</span>
+                        {userForm.is_admin && <Check size={14} color="#1E3A5F" style={{ marginLeft:'auto' }} />}
                       </div>
-                      <div style={{ color:C.faint, fontSize:11 }}>
-                        {role.permissions.length} pages: {role.permissions.slice(0,2).map(p => ALL_PAGES.find(x => x.key===p)?.label).join(', ')}{role.permissions.length>2?'…':''}
+                      <div style={{ color:C.faint, fontSize:11 }}>Full access to all pages</div>
+                    </div>
+
+                    {roles.map(role => {
+                      const isSelected = String(userForm.role_id) === String(role.id) && !userForm.is_admin
+                      return (
+                        <div key={role.id}
+                          onClick={() => setUserForm(f => ({ ...f, is_admin:false, role_id: String(role.id), permissions: role.permissions }))}
+                          style={{ padding:14, borderRadius:10, cursor:'pointer', border:'2px solid '+(isSelected?C.accent:'#E2E8F0'), background: isSelected?C.accentL:C.bg, transition:'all .15s' }}>
+                          <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:4 }}>
+                            <User size={18} color={isSelected?C.accent:C.muted} />
+                            <span style={{ color: isSelected?C.accent:C.muted, fontWeight:700, fontSize:14 }}>{role.name}</span>
+                            {isSelected && <Check size={14} color={C.accent} style={{ marginLeft:'auto' }} />}
+                          </div>
+                          <div style={{ color:C.faint, fontSize:11 }}>
+                            {role.permissions.length} pages: {role.permissions.slice(0,2).map(p => ALL_PAGES.find(x => x.key===p)?.label).join(', ')}{role.permissions.length>2?'…':''}
+                          </div>
+                        </div>
+                      )
+                    })}
+
+                    <div onClick={() => { setTab('roles'); openAddRole(); setModal(null) }}
+                      style={{ padding:14, borderRadius:10, cursor:'pointer', border:'2px dashed #E2E8F0', background:C.bg, display:'flex', alignItems:'center', gap:8, transition:'all .15s' }}
+                      onMouseEnter={e => { e.currentTarget.style.borderColor=C.accent; e.currentTarget.style.background=C.accentL }}
+                      onMouseLeave={e => { e.currentTarget.style.borderColor='#E2E8F0'; e.currentTarget.style.background=C.bg }}>
+                      <Plus size={16} color={C.accent} />
+                      <span style={{ color:C.accent, fontWeight:600, fontSize:13 }}>Create New Role</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ marginBottom:16 }}>
+                  <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:6, display:'flex', alignItems:'center', gap:8 }}>
+                    <div style={{ width:24, height:24, borderRadius:6, background:'#EFF6FF', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                      <Car size={13} color={C.accent} />
+                    </div>
+                    Vehicle Group Access
+                  </div>
+                  {userForm.is_admin ? (
+                    <div style={{ color:C.faint, fontSize:11.5, padding:'8px 2px' }}>Admins always see every vehicle group.</div>
+                  ) : (
+                    <>
+                      {(() => {
+                        const selected = splitGroups(userForm.vehicle_group)
+                        const remaining = vehicleGroups.filter(g => !selected.includes(g))
+                        const removeGroup = g => setUF('vehicle_group')(joinGroups(selected.filter(x => x !== g)))
+                        const addGroup = g => setUF('vehicle_group')(joinGroups([...selected, g]))
+                        const commitDraft = () => {
+                          const clean = groupDraft.trim()
+                          if (!clean) { setVehicleGroupCustom(false); return }
+                          saveCustomGroup(clean)
+                          if (!selected.includes(clean)) addGroup(clean)
+                          setGroupDraft('')
+                          setVehicleGroupCustom(false)
+                        }
+                        const toggleGroup = g => selected.includes(g) ? removeGroup(g) : addGroup(g)
+                        return (
+                          <>
+                            <div style={{ border:'1px solid '+C.border, borderRadius:8, maxHeight:180, overflowY:'auto' }}>
+                              {vehicleGroups.length === 0 && !vehicleGroupCustom && (
+                                <div style={{ padding:'10px 12px', color:C.faint, fontSize:12.5 }}>No vehicle groups yet.</div>
+                              )}
+                              {vehicleGroups.map(g => {
+                                const checked = selected.includes(g)
+                                return (
+                                  <label key={g} style={{ display:'flex', alignItems:'center', gap:9, padding:'9px 12px', cursor:'pointer', borderBottom:'1px solid '+C.border, background: checked ? C.accentL : 'transparent' }}>
+                                    <input type="checkbox" checked={checked} onChange={() => toggleGroup(g)} style={{ width:15, height:15, accentColor:C.accent, cursor:'pointer' }} />
+                                    <span style={{ fontSize:13, color:C.navy, fontWeight: checked ? 600 : 400 }}>{g}</span>
+                                  </label>
+                                )
+                              })}
+                              {vehicleGroupCustom ? (
+                                <div style={{ display:'flex', gap:8, padding:'9px 12px' }}>
+                                  <input
+                                    autoFocus
+                                    value={groupDraft}
+                                    onChange={e => setGroupDraft(e.target.value)}
+                                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitDraft() } }}
+                                    placeholder="New group name"
+                                    style={{ flex:1, padding:'7px 10px', border:'1px solid '+C.border, borderRadius:8, fontSize:13, color:C.navy, outline:'none' }}
+                                  />
+                                  <Btn onClick={commitDraft} title="Add this group">
+                                    <Check size={13} />
+                                  </Btn>
+                                  <Btn onClick={() => { setVehicleGroupCustom(false); setGroupDraft('') }} title="Cancel">
+                                    <X size={13} />
+                                  </Btn>
+                                </div>
+                              ) : (
+                                <div onClick={() => setVehicleGroupCustom(true)}
+                                  style={{ display:'flex', alignItems:'center', gap:9, padding:'9px 12px', cursor:'pointer', color:C.accent, fontWeight:600, fontSize:13 }}>
+                                  <Plus size={15} /> Create new group…
+                                </div>
+                              )}
+                            </div>
+                            <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
+                              {selected.length
+                                ? `This user only sees vehicles, devices, drivers, alerts, and history for: ${selected.join(', ')}.`
+                                : 'With no group ticked, this user sees every vehicle group.'}
+                            </div>
+                          </>
+                        )
+                      })()}
+                    </>
+                  )}
+                </div>
+
+                <div style={{ marginBottom:4 }}>
+                  <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:6, display:'flex', alignItems:'center', gap:8 }}>
+                    <div style={{ width:24, height:24, borderRadius:6, background:'#EFF6FF', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                      <Gauge size={13} color={C.accent} />
+                    </div>
+                    Request Limit
+                  </div>
+                  {userForm.is_admin ? (
+                    <div style={{ color:C.faint, fontSize:11.5, padding:'8px 2px' }}>Admins are never limited.</div>
+                  ) : (
+                    <>
+                      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
+                        <div>
+                          <input type="number" min="0" value={userForm.request_limit}
+                            onChange={e => setUF('request_limit')(e.target.value)}
+                            placeholder="Unlimited"
+                            style={{ width:'100%', padding:'10px 12px', border:BORDER, borderRadius:8, fontSize:13, color:C.navy, outline:'none', boxSizing:'border-box' }} />
+                        </div>
+                        <Select
+                          value={userForm.request_limit_period}
+                          onChange={setUF('request_limit_period')}
+                          options={[
+                            { value:'day',   label:'Per Day' },
+                            { value:'month', label:'Per Month' },
+                            { value:'year',  label:'Per Year' },
+                          ]}
+                        />
                       </div>
-                    </div>
-                  )
-                })}
-
-                <div onClick={() => { setTab('roles'); openAddRole(); setModal(null) }}
-                  style={{ padding:14, borderRadius:10, cursor:'pointer', border:'2px dashed #E2E8F0', background:C.bg, display:'flex', alignItems:'center', gap:8, transition:'all .15s' }}
-                  onMouseEnter={e => { e.currentTarget.style.borderColor=C.accent; e.currentTarget.style.background=C.accentL }}
-                  onMouseLeave={e => { e.currentTarget.style.borderColor='#E2E8F0'; e.currentTarget.style.background=C.bg }}>
-                  <Plus size={16} color={C.accent} />
-                  <span style={{ color:C.accent, fontWeight:600, fontSize:13 }}>Create New Role</span>
+                      <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
+                        {userForm.request_limit
+                          ? `This user's API requests are capped at ${userForm.request_limit} per ${userForm.request_limit_period}. Leave blank for unlimited.`
+                          : 'Leave blank for unlimited requests.'}
+                      </div>
+                    </>
+                  )}
                 </div>
-              </div>
-            </div>
+              </>
+            )}
 
-            <div style={{ marginBottom:16 }}>
-              <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:6, display:'flex', alignItems:'center', gap:8 }}>
-                <div style={{ width:24, height:24, borderRadius:6, background:'#EFF6FF', display:'flex', alignItems:'center', justifyContent:'center' }}>
-                  <Car size={13} color={C.accent} />
-                </div>
-                Vehicle Group Access
+            {/* ── Footer ────────────────────────────────────────── */}
+            <div style={{ display:'flex', gap:8, justifyContent:'space-between', marginTop:24, paddingTop:16, borderTop:BORDER }}>
+              <div>
+                {wizardStep > 1 && (
+                  <Btn onClick={() => setWizardStep(s => s - 1)}>← Back</Btn>
+                )}
               </div>
-              {userForm.is_admin ? (
-                <div style={{ color:C.faint, fontSize:11.5, padding:'8px 2px' }}>Admins always see every vehicle group.</div>
-              ) : (
-                <>
-                  {(() => {
-                    const selected = splitGroups(userForm.vehicle_group)
-                    const remaining = vehicleGroups.filter(g => !selected.includes(g))
-                    const removeGroup = g => setUF('vehicle_group')(joinGroups(selected.filter(x => x !== g)))
-                    const addGroup = g => setUF('vehicle_group')(joinGroups([...selected, g]))
-                    const commitDraft = () => {
-                      const clean = groupDraft.trim()
-                      if (!clean) { setVehicleGroupCustom(false); return }
-                      saveCustomGroup(clean)
-                      if (!selected.includes(clean)) addGroup(clean)
-                      setGroupDraft('')
-                      setVehicleGroupCustom(false)
-                    }
-                    const toggleGroup = g => selected.includes(g) ? removeGroup(g) : addGroup(g)
-                    return (
-                      <>
-                        <div style={{ border:'1px solid '+C.border, borderRadius:8, maxHeight:180, overflowY:'auto' }}>
-                          {vehicleGroups.length === 0 && !vehicleGroupCustom && (
-                            <div style={{ padding:'10px 12px', color:C.faint, fontSize:12.5 }}>No vehicle groups yet.</div>
-                          )}
-                          {vehicleGroups.map(g => {
-                            const checked = selected.includes(g)
-                            return (
-                              <label key={g} style={{ display:'flex', alignItems:'center', gap:9, padding:'9px 12px', cursor:'pointer', borderBottom:'1px solid '+C.border, background: checked ? C.accentL : 'transparent' }}>
-                                <input type="checkbox" checked={checked} onChange={() => toggleGroup(g)} style={{ width:15, height:15, accentColor:C.accent, cursor:'pointer' }} />
-                                <span style={{ fontSize:13, color:C.navy, fontWeight: checked ? 600 : 400 }}>{g}</span>
-                              </label>
-                            )
-                          })}
-                          {vehicleGroupCustom ? (
-                            <div style={{ display:'flex', gap:8, padding:'9px 12px' }}>
-                              <input
-                                autoFocus
-                                value={groupDraft}
-                                onChange={e => setGroupDraft(e.target.value)}
-                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitDraft() } }}
-                                placeholder="New group name"
-                                style={{ flex:1, padding:'7px 10px', border:'1px solid '+C.border, borderRadius:8, fontSize:13, color:C.navy, outline:'none' }}
-                              />
-                              <Btn onClick={commitDraft} title="Add this group">
-                                <Check size={13} />
-                              </Btn>
-                              <Btn onClick={() => { setVehicleGroupCustom(false); setGroupDraft('') }} title="Cancel">
-                                <X size={13} />
-                              </Btn>
-                            </div>
-                          ) : (
-                            <div onClick={() => setVehicleGroupCustom(true)}
-                              style={{ display:'flex', alignItems:'center', gap:9, padding:'9px 12px', cursor:'pointer', color:C.accent, fontWeight:600, fontSize:13 }}>
-                              <Plus size={15} /> Create new group…
-                            </div>
-                          )}
-                        </div>
-                        <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
-                          {selected.length
-                            ? `This user only sees vehicles, devices, drivers, alerts, and history for: ${selected.join(', ')}.`
-                            : 'With no group ticked, this user sees every vehicle group.'}
-                        </div>
-                      </>
-                    )
-                  })()}
-                </>
-              )}
-            </div>
-
-            <div style={{ marginBottom:16 }}>
-              <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:6, display:'flex', alignItems:'center', gap:8 }}>
-                <div style={{ width:24, height:24, borderRadius:6, background:'#EFF6FF', display:'flex', alignItems:'center', justifyContent:'center' }}>
-                  <Gauge size={13} color={C.accent} />
-                </div>
-                Request Limit
+              <div style={{ display:'flex', gap:8 }}>
+                <Btn onClick={() => { setModal(null); setUserForm(INIT_USER) }}>Cancel</Btn>
+                {wizardStep < 3 ? (
+                  <Btn variant="primary"
+                    onClick={() => setWizardStep(s => s + 1)}
+                    disabled={wizardStep === 1 && (!userForm.username || !userForm.email || (modal === 'add-user' && !userForm.password))}>
+                    Next →
+                  </Btn>
+                ) : (
+                  <Btn variant="primary" onClick={saveUser} disabled={saving||!userForm.username||!userForm.email}>
+                    {saving ? <><Spinner size={14} color="white" /> Saving…</> : <><Check size={14} />{modal==='add-user'?'Create User':'Save Changes'}</>}
+                  </Btn>
+                )}
               </div>
-              {userForm.is_admin ? (
-                <div style={{ color:C.faint, fontSize:11.5, padding:'8px 2px' }}>Admins are never limited.</div>
-              ) : (
-                <>
-                  <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
-                    <div>
-                      <input type="number" min="0" value={userForm.request_limit}
-                        onChange={e => setUF('request_limit')(e.target.value)}
-                        placeholder="Unlimited"
-                        style={{ width:'100%', padding:'10px 12px', border:BORDER, borderRadius:8, fontSize:13, color:C.navy, outline:'none', boxSizing:'border-box' }} />
-                    </div>
-                    <Select
-                      value={userForm.request_limit_period}
-                      onChange={setUF('request_limit_period')}
-                      options={[
-                        { value:'day',   label:'Per Day' },
-                        { value:'month', label:'Per Month' },
-                        { value:'year',  label:'Per Year' },
-                      ]}
-                    />
-                  </div>
-                  <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
-                    {userForm.request_limit
-                      ? `This user's API requests are capped at ${userForm.request_limit} per ${userForm.request_limit_period}. Leave blank for unlimited.`
-                      : 'Leave blank for unlimited requests.'}
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div style={{ display:'flex', gap:8, justifyContent:'flex-end' }}>
-              <Btn onClick={() => { setModal(null); setUserForm(INIT_USER) }}>Cancel</Btn>
-              <Btn variant="primary" onClick={saveUser} disabled={saving||!userForm.username||!userForm.email}>
-                {saving ? <><Spinner size={14} color="white" /> Saving…</> : <><Check size={14} />{modal==='add-user'?'Create User':'Save Changes'}</>}
-              </Btn>
             </div>
           </div>
         </Modal>
