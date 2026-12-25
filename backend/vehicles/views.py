@@ -462,37 +462,56 @@ class GeofenceViewSet(viewsets.ModelViewSet):
 @permission_classes([AllowAny])
 @throttle_classes([LoginRateThrottle])
 def client_login(request):
-    username = request.data.get('username', '').strip()
-    password = request.data.get('password', '').strip()
+    username     = request.data.get('username', '').strip()
+    phone_number = request.data.get('phone_number', '').strip()
+    password     = request.data.get('password', '').strip()
 
-    print(f"=== LOGIN ATTEMPT: {username} ===")
+    print(f"=== LOGIN ATTEMPT: {username or phone_number} ===")
 
-    if not username or not password:
+    if not password or not (username or phone_number):
         return Response(
-            {'error': 'Username and password are required'},
+            {'error': 'Please enter your password, and a username or phone number'},
             status=400
         )
 
-    try:
-        client = Client.objects.get(username=username)
-    except Client.DoesNotExist:
-        print(f"=== USER NOT FOUND: {username} ===")
-        return Response(
-            {'error': 'Invalid username or password'},
-            status=400
+    if phone_number:
+        # Login by phone number -- same last-8-digit comparison used to
+        # match an incoming Telegram contact (see telegram_bot.phones_match),
+        # so "012 345 678" and "+855 12 345 678" both find the same account.
+        from .telegram_bot import phones_match
+        client = next(
+            (c for c in Client.objects.exclude(phone_number='').exclude(phone_number__isnull=True)
+             if phones_match(c.phone_number, phone_number)),
+            None
         )
+        if client is None:
+            print(f"=== USER NOT FOUND (phone): {phone_number} ===")
+            return Response(
+                {'error': 'Invalid phone number or password'},
+                status=400
+            )
+    else:
+        try:
+            client = Client.objects.get(username=username)
+        except Client.DoesNotExist:
+            print(f"=== USER NOT FOUND: {username} ===")
+            return Response(
+                {'error': 'Invalid username or password'},
+                status=400
+            )
 
     if client.status != 'active':
-        print(f"=== USER INACTIVE: {username} ===")
+        print(f"=== USER INACTIVE: {username or phone_number} ===")
         return Response(
             {'error': 'Your account is inactive. Contact administrator.'},
             status=400
         )
 
     if not client.verify_password(password):
-        print(f"=== WRONG PASSWORD: {username} ===")
+        print(f"=== WRONG PASSWORD: {username or phone_number} ===")
         return Response(
-            {'error': 'Invalid username or password'},
+            {'error': 'Invalid phone number or password'} if phone_number
+            else {'error': 'Invalid username or password'},
             status=400
         )
 
@@ -515,7 +534,7 @@ def client_login(request):
     # just the password, same as before.
     if client.phone_number:
         if not client.telegram_chat_id:
-            print(f"=== TELEGRAM NOT LINKED: {username} ===")
+            print(f"=== TELEGRAM NOT LINKED: {username or phone_number} ===")
             # 200, not an error status -- same convention as otp_required
             # below: the password was correct, this is the next step of
             # login, not a failure the frontend should show as one.
@@ -527,12 +546,12 @@ def client_login(request):
         try:
             send_otp(client.telegram_chat_id, code)
         except Exception as e:
-            print(f"=== TELEGRAM SEND FAILED for {username}: {e} ===")
+            print(f"=== TELEGRAM SEND FAILED for {username or phone_number}: {e} ===")
             return Response(
                 {'error': 'Could not send your login code via Telegram. Please try again shortly.'},
                 status=502
             )
-        print(f"=== OTP SENT: {username} ===")
+        print(f"=== OTP SENT: {username or phone_number} ===")
         return Response({'otp_required': True, 'client_id': client.client_id})
 
     return _issue_login_response(client)

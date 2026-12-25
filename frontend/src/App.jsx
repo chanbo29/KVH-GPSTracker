@@ -248,12 +248,17 @@ export default function App() {
     return true
   }
 
-  const handleLogin = async (username, password) => {
+  // credentials: { username, password } or { phone_number, password } --
+  // Login decides which one to send based on its username/phone toggle.
+  const handleLogin = async (credentials) => {
     setLoginErr('')
     setLoginBusy(true)
 
     try {
-      const res = await api.clients.login({ username: username.trim(), password })
+      const payload = credentials.phone_number
+        ? { phone_number: credentials.phone_number.trim(), password: credentials.password }
+        : { username: credentials.username.trim(), password: credentials.password }
+      const res = await api.clients.login(payload)
 
       // Password was right, but this account has a phone number and
       // hasn't linked Telegram yet -- login is refused until they do.
@@ -272,7 +277,7 @@ export default function App() {
 
       if (applyLoggedInUser(res)) return   // ← App re-renders, Login unmounts automatically
 
-      setLoginErr('Invalid username or password.')
+      setLoginErr(credentials.phone_number ? 'Invalid phone number or password.' : 'Invalid username or password.')
     } catch (err) {
       setLoginErr(err.message || 'Login failed. Check your connection.')
     } finally {
