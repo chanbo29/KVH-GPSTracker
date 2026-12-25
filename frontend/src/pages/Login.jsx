@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Eye, EyeOff, AlertCircle, LogIn, Cpu, MessageCircle, ArrowLeft, Phone, User } from 'lucide-react'
 import { t } from '../constants/i18n.js'
 
@@ -48,6 +48,21 @@ export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp
   // Retry after actually linking in Telegram -- same identifier/password
   // still in state, so this just re-runs login() to check fresh.
   const retryAfterLink = () => onLogin(credentials())
+
+  // The instant the "link Telegram first" step appears, open the bot
+  // chat for them in a new tab -- no tap needed. Guarded by a ref (not
+  // state) so it fires once per login attempt, not on every re-render
+  // while they're sitting on this screen (e.g. the "Checking…" state
+  // while retryAfterLink is in flight).
+  const openedForLink = useRef(null)
+  useEffect(() => {
+    if (linkRequired && openedForLink.current !== linkRequired) {
+      openedForLink.current = linkRequired
+      const handle = (linkRequired.botUsername || '').replace(/^@/, '')
+      if (handle) window.open(`https://t.me/${handle}`, '_blank', 'noopener,noreferrer')
+    }
+    if (!linkRequired) openedForLink.current = null
+  }, [linkRequired])
 
   return (
     <div className="kvh-login-wrap">
@@ -123,13 +138,13 @@ export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp
                   <MessageCircle size={19} color={BLUE} />
                 </div>
                 <div style={{ fontSize:13, color:GRAY, lineHeight:1.4 }}>
-                  Your password is correct, but this account needs to link Telegram before signing in.
+                  Your password is correct, but this account needs to link Telegram before signing in. We just opened the bot chat in a new tab for you.
                 </div>
               </div>
 
               <ol style={{ margin:'0 0 24px', paddingLeft:20, fontSize:13.5, color:NAVY, lineHeight:1.9 }}>
                 <li>
-                  Open Telegram and message{' '}
+                  Didn't open? Message{' '}
                   {linkRequired.botUsername ? (() => {
                     // The .env value may or may not already include the
                     // leading "@" -- strip it before re-adding our own so
