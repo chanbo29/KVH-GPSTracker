@@ -127,15 +127,21 @@ export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp
               <ol style={{ margin:'0 0 24px', paddingLeft:20, fontSize:13.5, color:NAVY, lineHeight:1.9 }}>
                 <li>
                   Open Telegram and message{' '}
-                  {linkRequired.botUsername ? (
-                    <a
-                      href={`https://t.me/${linkRequired.botUsername}`}
-                      target="_blank" rel="noreferrer"
-                      style={{ color:BLUE, fontWeight:700, textDecoration:'none' }}
-                    >
-                      @{linkRequired.botUsername}
-                    </a>
-                  ) : 'the KVH login bot'}
+                  {linkRequired.botUsername ? (() => {
+                    // The .env value may or may not already include the
+                    // leading "@" -- strip it before re-adding our own so
+                    // it never shows up doubled ("@@bot_name").
+                    const handle = linkRequired.botUsername.replace(/^@/, '')
+                    return (
+                      <a
+                        href={`https://t.me/${handle}`}
+                        target="_blank" rel="noreferrer"
+                        style={{ color:BLUE, fontWeight:700, textDecoration:'none' }}
+                      >
+                        @{handle}
+                      </a>
+                    )
+                  })() : 'the KVH login bot'}
                 </li>
                 <li>Send <strong>/start</strong></li>
                 <li>Tap <strong>Share my contact</strong> when it asks</li>
