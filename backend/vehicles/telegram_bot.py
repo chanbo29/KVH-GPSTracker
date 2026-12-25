@@ -50,12 +50,19 @@ def send_otp(chat_id, code):
     # monospace AND makes it tap-to-copy in every Telegram client (mobile,
     # desktop, web) -- no custom keyboard/button needed for that, Telegram
     # does it natively for anything in a <code> tag.
+    #
+    # The code is the very first thing in the message (not tucked after a
+    # heading/blank line) because a phone's lock-screen/banner preview only
+    # shows the opening part of the text -- leading with the digits means
+    # the code is readable right there, without opening Telegram at all
+    # (as long as the user's own "Show previews" notification setting for
+    # Telegram is on; that's a phone setting, not something this app
+    # controls).
     return send_message(
         chat_id,
-        f"🔐 <b>KVH Fleet login code</b>\n\n"
-        f"<code>{code}</code>\n"
-        f"<i>Tap the code to copy it</i>\n\n"
-        f"Expires in 5 minutes. If you didn't try to log in, you can ignore this message.",
+        f"🔐 <code>{code}</code> is your KVH Fleet login code.\n"
+        f"Tap it to copy. Expires in 5 minutes.\n\n"
+        f"If you didn't try to log in, you can ignore this message.",
         parse_mode='HTML',
     )
 
