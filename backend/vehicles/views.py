@@ -294,6 +294,19 @@ class GPSDeviceViewSet(viewsets.ModelViewSet):
     queryset         = GPSDevice.objects.all()
     serializer_class = GPSDeviceSerializer
 
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        # The real "this vehicle has a device" link the rest of the app
+        # checks is Vehicle.imei, not this row's existence -- deleting only
+        # this GPSDevice row left that IMEI stuck on its vehicle forever,
+        # so the vehicle looked permanently "already has a GPS device
+        # attached" even after the device itself was gone.
+        updated = Vehicle.objects.filter(imei=instance.imei).update(imei=None)
+        if updated:
+            print(f"=== DELETING GPS DEVICE: {instance.imei} | cleared from {updated} vehicle(s) ===")
+        instance.delete()
+        return Response(status=204)
+
 
 def _parse_request_limit(value):
     """'' / None / 0 all mean unlimited (stored as NULL)."""
