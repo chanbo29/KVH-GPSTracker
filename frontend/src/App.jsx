@@ -270,12 +270,19 @@ export default function App() {
       // This account has Telegram 2FA linked -- client_login sent a code
       // instead of a token. Switch the Login screen into its OTP step;
       // handleVerifyOtp (below) finishes the job once the code comes back.
+      // Also clear any stale linkRequired from an earlier attempt on this
+      // same screen (e.g. the user just tapped "I've linked it -- Try
+      // again" after sharing their contact) -- Login.jsx checks
+      // linkRequired before otpPending, so leaving it set here kept the
+      // "link your Telegram" screen showing even though the retry had
+      // already succeeded and a real code was on its way.
       if (res?.otp_required) {
+        setLinkRequired(null)
         setOtpPending({ client_id: res.client_id })
         return
       }
 
-      if (applyLoggedInUser(res)) return   // ← App re-renders, Login unmounts automatically
+      if (applyLoggedInUser(res)) { setLinkRequired(null); return }   // ← App re-renders, Login unmounts automatically
 
       setLoginErr(credentials.phone_number ? 'Invalid phone number or password.' : 'Invalid username or password.')
     } catch (err) {
