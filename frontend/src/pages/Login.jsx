@@ -12,7 +12,7 @@ const GRAY  = '#64748B'
 const FAINT = '#94A3B8'
 const BORDER= '#E2E8F0'
 
-export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp, onCancelOtp, linkRequired, onCancelLinkRequired }) {
+export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp, onCancelOtp, onResendOtp, linkRequired, onCancelLinkRequired }) {
   const [mode,     setMode]     = useState('username') // 'username' | 'phone'
   const [username, setUsername] = useState('')
   const [phone,    setPhone]    = useState('')
@@ -22,6 +22,8 @@ export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp
   const [focusP,   setFocusP]   = useState(false)
   const [code,     setCode]     = useState('')
   const [focusC,   setFocusC]   = useState(false)
+  const [resendIn, setResendIn] = useState(0)   // seconds left before "Resend code" can be tapped again
+  const [resendMsg,setResendMsg]= useState('')
 
   const identifier = mode === 'username' ? username : phone
   const canSubmit = identifier.trim() && password && !loading
@@ -43,6 +45,34 @@ export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp
     e.preventDefault()
     if (!canVerify) return
     await onVerifyOtp(code.trim())
+  }
+
+  // Starts a fresh 30s cooldown the moment the OTP screen appears, and
+  // every time it reappears for a new attempt -- matches the server's
+  // own throttle (3/min) closely enough to avoid most 429s, without the
+  // user needing to know that number.
+  useEffect(() => {
+    if (!otpPending) return
+    setResendIn(30)
+    setResendMsg('')
+  }, [otpPending])
+
+  useEffect(() => {
+    if (resendIn <= 0) return
+    const id = setInterval(() => setResendIn(s => Math.max(0, s - 1)), 1000)
+    return () => clearInterval(id)
+  }, [resendIn])
+
+  const handleResend = async () => {
+    if (resendIn > 0 || !onResendOtp) return
+    setResendIn(30)
+    setResendMsg('Sending…')
+    try {
+      await onResendOtp()
+      setResendMsg('New code sent!')
+    } catch {
+      setResendMsg('Could not resend -- try again shortly.')
+    }
   }
 
   // Retry after actually linking in Telegram -- same identifier/password
@@ -263,6 +293,26 @@ export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp
                   </>
                 )}
               </button>
+
+              <div style={{ textAlign:'center', marginBottom:10 }}>
+                {resendMsg && (
+                  <div style={{ fontSize:12.5, color: resendMsg.startsWith('Could not') ? RED : GRAY, marginBottom:6 }}>
+                    {resendMsg}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  disabled={resendIn > 0}
+                  style={{
+                    background:'none', border:'none', padding:4,
+                    fontSize:13, fontWeight:600,
+                    color: resendIn > 0 ? FAINT : BLUE,
+                    cursor: resendIn > 0 ? 'default' : 'pointer',
+                  }}>
+                  {resendIn > 0 ? `Resend code in ${resendIn}s` : "Didn't get a code? Resend"}
+                </button>
+              </div>
 
               <button
                 type="button"

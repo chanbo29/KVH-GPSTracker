@@ -158,6 +158,10 @@ export const api = {
       if (res?.token) setToken(res.token)
       return res
     },
+    // Asks for a fresh code on the same client_id, e.g. the first one
+    // never arrived -- tightly rate-limited server-side (3/min), so the
+    // Login screen itself adds a short cooldown on the button too.
+    resendOtp: (client_id) => post('/clients/resend-otp/', { client_id }),
     // Best-effort -- the token is cleared client-side (and the session
     // forgotten) regardless of whether this call succeeds, so a logout
     // always works even if the request itself fails.

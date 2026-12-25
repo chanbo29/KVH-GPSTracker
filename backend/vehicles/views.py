@@ -11,7 +11,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.generics import get_object_or_404
 from django.db import IntegrityError, models as djmodels
-from .throttling import LoginRateThrottle, OtpVerifyThrottle
+from .throttling import LoginRateThrottle, OtpVerifyThrottle, OtpResendThrottle
 from .telegram_bot import send_otp
 from .models import MaintenanceLog, FuelLog
 from .serializers import MaintenanceLogSerializer, FuelLogSerializer
@@ -680,6 +680,41 @@ def client_verify_otp(request):
         return Response({'error': 'Invalid or expired code'}, status=400)
 
     return _issue_login_response(client)
+
+
+# ── Client OTP Resend ────────────────────────────────────────────
+# Lets someone on the OTP screen ask for a fresh code (e.g. the first one
+# never arrived) without starting the whole login over from the password
+# step. Deliberately tightly throttled (see otp_resend in settings.py) --
+# each call sends a real Telegram message and immediately invalidates
+# whatever code was issued before.
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([OtpResendThrottle])
+def client_resend_otp(request):
+    client_id = request.data.get('client_id')
+    if not client_id:
+        return Response({'error': 'client_id is required'}, status=400)
+
+    try:
+        client = Client.objects.get(pk=client_id)
+    except (Client.DoesNotExist, ValueError, TypeError):
+        # Same generic response either way -- don't reveal whether this
+        # client_id is real.
+        return Response({'ok': True})
+
+    if client.status != 'active' or not client.telegram_chat_id:
+        return Response({'ok': True})
+
+    code = client.generate_otp()
+    try:
+        send_otp(client.telegram_chat_id, code)
+    except Exception as e:
+        print(f"=== TELEGRAM RESEND FAILED for client {client_id}: {e} ===")
+        return Response({'error': 'Could not resend your login code via Telegram. Please try again shortly.'}, status=502)
+
+    return Response({'ok': True})
 
 
 # ── Client Logout ─────────────────────────────────────────────

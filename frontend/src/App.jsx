@@ -306,6 +306,10 @@ export default function App() {
     }
   }
 
+  const handleResendOtp = async () => {
+    await api.clients.resendOtp(otpPending.client_id)
+  }
+
   // Back out of the OTP step to try logging in again (e.g. wrong account,
   // or the code expired and they'd rather re-enter their password than
   // wait) -- a fresh login() call issues a brand new code either way.
@@ -362,6 +366,7 @@ export default function App() {
           otpPending={!!otpPending}
           onVerifyOtp={handleVerifyOtp}
           onCancelOtp={handleCancelOtp}
+          onResendOtp={handleResendOtp}
           linkRequired={linkRequired}
           onCancelLinkRequired={handleCancelLinkRequired}
         />

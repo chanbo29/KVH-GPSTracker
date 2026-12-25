@@ -94,6 +94,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'login':      '10/min',  # brute-force guard on the login endpoint, keyed by IP
         'otp_verify': '20/min',  # brute-force guard on the OTP-code endpoint, keyed by IP
+        'otp_resend': '3/min',   # each resend sends a real Telegram message, keep this tight
     },
     'DEFAULT_RENDERER_CLASSES':   ['rest_framework.renderers.JSONRenderer'],
 }

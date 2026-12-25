@@ -75,3 +75,11 @@ class OtpVerifyThrottle(AnonRateThrottle):
     # own 5-minute expiry and single-use consumption, not the only thing
     # standing between a guesser and a real code.
     scope = 'otp_verify'
+
+
+class OtpResendThrottle(AnonRateThrottle):
+    # Keeps "Resend code" from being spammed (each resend sends a real
+    # Telegram message and invalidates the previous code) -- deliberately
+    # much tighter than otp_verify, which only needs to survive guessing,
+    # not repeated sends.
+    scope = 'otp_resend'
