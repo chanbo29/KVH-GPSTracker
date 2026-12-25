@@ -151,6 +151,13 @@ export const api = {
       if (res?.token) setToken(res.token)
       return res
     },
+    // Second step when login() comes back { otp_required: true, client_id }
+    // instead of a token -- same shape as login() on success.
+    verifyOtp: async (data) => {
+      const res = await post('/clients/verify-otp/', data)
+      if (res?.token) setToken(res.token)
+      return res
+    },
     // Best-effort -- the token is cleared client-side (and the session
     // forgotten) regardless of whether this call succeeds, so a logout
     // always works even if the request itself fails.

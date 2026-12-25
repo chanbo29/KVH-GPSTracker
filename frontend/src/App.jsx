@@ -184,6 +184,7 @@ export default function App() {
   const [mobile,   setMobile]   = useState(isMobileNow)
   const [loginErr, setLoginErr] = useState('')
   const [loginBusy,setLoginBusy]= useState(false)
+  const [otpPending, setOtpPending] = useState(null) // null, or { client_id } once login() asks for a Telegram code
 
   /* ── Restore session (persists up to 30 days, not just this tab) ── */
   useEffect(() => {
@@ -235,6 +236,17 @@ export default function App() {
   }, [user?.client_id, page]) // eslint-disable-line
 
   /* ── LOGIN ─────────────────────────────────────────────── */
+  // Applies a successful login/verify-otp response's user object -- shared
+  // by both the no-2FA path and the OTP-verified path below.
+  const applyLoggedInUser = (res) => {
+    const u = res?.client ?? res?.user ?? (res?.client_id !== undefined ? res : null)
+    if (!u) return false
+    const normalised = { ...u, permissions: Array.isArray(u.permissions) ? u.permissions : [] }
+    setUser(normalised)
+    setPage(firstPage(normalised))
+    return true
+  }
+
   const handleLogin = async (username, password) => {
     setLoginErr('')
     setLoginBusy(true)
@@ -242,20 +254,15 @@ export default function App() {
     try {
       const res = await api.clients.login({ username: username.trim(), password })
 
-      // client_login returns a FLAT object:
-      // { client_id, name, username, email, role, status, permissions }
-      // (still tolerate { client: {...} } / { user: {...} } in case the API shape ever changes)
-      const u = res?.client ?? res?.user ?? (res?.client_id !== undefined ? res : null)
-
-      if (u) {
-        const normalised = {
-          ...u,
-          permissions: Array.isArray(u.permissions) ? u.permissions : [],
-        }
-        setUser(normalised)
-        setPage(firstPage(normalised))
-        return   // ← App re-renders, Login unmounts automatically
+      // This account has Telegram 2FA linked -- client_login sent a code
+      // instead of a token. Switch the Login screen into its OTP step;
+      // handleVerifyOtp (below) finishes the job once the code comes back.
+      if (res?.otp_required) {
+        setOtpPending({ client_id: res.client_id })
+        return
       }
+
+      if (applyLoggedInUser(res)) return   // ← App re-renders, Login unmounts automatically
 
       setLoginErr('Invalid username or password.')
     } catch (err) {
@@ -264,6 +271,25 @@ export default function App() {
       setLoginBusy(false)
     }
   }
+
+  const handleVerifyOtp = async (code) => {
+    setLoginErr('')
+    setLoginBusy(true)
+    try {
+      const res = await api.clients.verifyOtp({ client_id: otpPending.client_id, code })
+      if (applyLoggedInUser(res)) { setOtpPending(null); return }
+      setLoginErr('Invalid or expired code.')
+    } catch (err) {
+      setLoginErr(err.message || 'Could not verify that code. Check your connection.')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  // Back out of the OTP step to try logging in again (e.g. wrong account,
+  // or the code expired and they'd rather re-enter their password than
+  // wait) -- a fresh login() call issues a brand new code either way.
+  const handleCancelOtp = () => { setOtpPending(null); setLoginErr('') }
 
   /* ── LOGOUT ────────────────────────────────────────────── */
   // Local-only: drops the UI back to the login screen without calling the
@@ -308,6 +334,9 @@ export default function App() {
           onLogin={handleLogin}
           loading={loginBusy}
           error={loginErr}
+          otpPending={!!otpPending}
+          onVerifyOtp={handleVerifyOtp}
+          onCancelOtp={handleCancelOtp}
         />
       </UIProvider>
     )

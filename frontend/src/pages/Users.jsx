@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus, Search, Edit, Trash2, Check, Eye, EyeOff, X,
-         Shield, User, Users, Lock, Mail, Settings, Car, Gauge } from 'lucide-react'
+         Shield, User, Users, Lock, Mail, Settings, Car, Gauge, MessageCircle } from 'lucide-react'
 import { C }       from '../constants/colors.js'
 import { useApi }  from '../hooks/useApi.js'
 import { api }     from '../api/client.js'
@@ -93,7 +93,7 @@ const loadRoles = () => {
 }
 const saveRoles = roles => localStorage.setItem('kvh_roles', JSON.stringify(roles))
 
-const INIT_USER = { username:'', email:'', password:'', role_id:'', role:'staff', status:'active', permissions:[], vehicle_group:'', request_limit:'', request_limit_period:'month' }
+const INIT_USER = { username:'', email:'', password:'', role_id:'', role:'staff', status:'active', permissions:[], vehicle_group:'', request_limit:'', request_limit_period:'month', phone_number:'' }
 // vehicle_group is stored as a single comma-separated string (a user can belong to more than one group)
 const splitGroups = s => (s || '').split(',').map(x => x.trim()).filter(Boolean)
 const joinGroups  = arr => arr.join(',')
@@ -270,6 +270,7 @@ export default function UsersPage() {
         vehicle_group: userForm.is_admin ? '' : (userForm.vehicle_group || ''),
         request_limit: userForm.is_admin ? null : (userForm.request_limit === '' ? null : Number(userForm.request_limit)),
         request_limit_period: userForm.request_limit_period || 'month',
+        phone_number: userForm.phone_number || '',
       }
       if (userForm.password) payload.password = userForm.password
       if (modal === 'add-user') {
@@ -310,7 +311,7 @@ export default function UsersPage() {
   }
 
   const openAddUser  = ()   => { setUserForm(INIT_USER); setShowPass(false); setVehicleGroupCustom(false); setModal('add-user') }
-  const openEditUser = row  => { setUserForm({ ...row, password:'', role_id:'', is_admin: row.role==='admin', permissions: Array.isArray(row.permissions) ? row.permissions : [], vehicle_group: row.vehicle_group || '', request_limit: row.request_limit ?? '', request_limit_period: row.request_limit_period || 'month' }); setShowPass(false); setVehicleGroupCustom(false); setModal('edit-user') }
+  const openEditUser = row  => { setUserForm({ ...row, password:'', role_id:'', is_admin: row.role==='admin', permissions: Array.isArray(row.permissions) ? row.permissions : [], vehicle_group: row.vehicle_group || '', request_limit: row.request_limit ?? '', request_limit_period: row.request_limit_period || 'month', phone_number: row.phone_number || '' }); setShowPass(false); setVehicleGroupCustom(false); setModal('edit-user') }
   const openAddRole  = ()   => { setRoleForm(INIT_ROLE); setEditRoleId(null); setModal('add-role') }
   const openEditRole = role => { setRoleForm({ name: role.name, permissions: role.permissions }); setEditRoleId(role.id); setModal('add-role') }
 
@@ -560,6 +561,29 @@ export default function UsersPage() {
                       {showPass ? <EyeOff size={14} /> : <Eye size={14} />}
                     </button>
                   </div>
+                </div>
+                <div style={{ marginBottom:4, gridColumn:'1 / -1' }}>
+                  <label style={{ display:'block', color:C.mid, fontSize:12, fontWeight:600, marginBottom:5 }}>
+                    Phone Number
+                    <span style={{ color:C.faint, fontWeight:400, fontSize:11, marginLeft:6 }}>(their real Telegram number, for login codes)</span>
+                  </label>
+                  <div style={{ position:'relative' }}>
+                    <MessageCircle size={14} color={C.muted} style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)' }} />
+                    <input type="tel" value={userForm.phone_number} onChange={e => setUF('phone_number')(e.target.value)}
+                      placeholder="e.g. 012 345 678"
+                      style={{ width:'100%', padding:'10px 12px 10px 36px', border:BORDER, borderRadius:8, fontSize:13, color:C.navy, outline:'none', boxSizing:'border-box' }} />
+                  </div>
+                  {modal === 'edit-user' && userForm.phone_number && (
+                    userForm.telegram_linked ? (
+                      <div style={{ display:'flex', alignItems:'center', gap:5, color:C.green, fontSize:11, marginTop:5, fontWeight:600 }}>
+                        <Check size={12} /> Telegram linked — will receive login codes here
+                      </div>
+                    ) : (
+                      <div style={{ color:C.faint, fontSize:11, marginTop:5 }}>
+                        Not linked yet — ask them to message your Telegram bot and tap "Share my contact".
+                      </div>
+                    )
+                  )}
                 </div>
               </div>
             </div>
@@ -837,6 +861,23 @@ export default function UsersPage() {
                 <div style={{ height:7, background:C.bg, borderRadius:4, overflow:'hidden' }}>
                   <div style={{ height:'100%', width:Math.min(100, ((viewU.request_count ?? 0) / viewU.request_limit) * 100)+'%', background:C.accent, borderRadius:4 }} />
                 </div>
+              </div>
+            )}
+          </div>
+
+          <div style={{ marginBottom:16 }}>
+            <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:10 }}>Telegram Login Codes</div>
+            {!viewU.phone_number ? (
+              <div style={{ color:C.muted, fontSize:13 }}>No phone number set — password-only login.</div>
+            ) : viewU.telegram_linked ? (
+              <div style={{ display:'flex', alignItems:'center', gap:8, padding:12, background:C.green+'10', border:'1px solid '+C.green+'30', borderRadius:10 }}>
+                <MessageCircle size={16} color={C.green} />
+                <span style={{ color:C.green, fontWeight:600, fontSize:13 }}>Linked — this account gets a Telegram code at login</span>
+              </div>
+            ) : (
+              <div style={{ display:'flex', alignItems:'center', gap:8, padding:12, background:'#F8FAFC', border:'1px solid '+C.border, borderRadius:10 }}>
+                <MessageCircle size={16} color={C.faint} />
+                <span style={{ color:C.muted, fontSize:13 }}>Not linked yet — ask them to message your Telegram bot and share their contact.</span>
               </div>
             )}
           </div>

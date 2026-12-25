@@ -92,7 +92,8 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES':     ['rest_framework.permissions.IsAuthenticated'],
     'DEFAULT_THROTTLE_CLASSES':       ['vehicles.throttling.ClientRequestLimitThrottle'],
     'DEFAULT_THROTTLE_RATES': {
-        'login': '10/min',  # brute-force guard on the login endpoint, keyed by IP
+        'login':      '10/min',  # brute-force guard on the login endpoint, keyed by IP
+        'otp_verify': '20/min',  # brute-force guard on the OTP-code endpoint, keyed by IP
     },
     'DEFAULT_RENDERER_CLASSES':   ['rest_framework.renderers.JSONRenderer'],
 }
@@ -108,6 +109,14 @@ CORS_ALLOWED_ORIGINS = config(
     'CORS_ALLOWED_ORIGINS',
     default='http://208.122.29.50,http://localhost:5173,http://127.0.0.1:5173'
 ).split(',')
+
+# ── Telegram OTP login ──────────────────────────────────────────────────────────
+# Set these in backend/.env (never commit the real token). Get TELEGRAM_BOT_TOKEN
+# from @BotFather. TELEGRAM_BOT_USERNAME is just the bot's @handle (no leading
+# @), shown to admins/users so they know which bot to message to link their
+# phone number -- see vehicles/telegram_bot.py and the poll_telegram command.
+TELEGRAM_BOT_TOKEN    = config('TELEGRAM_BOT_TOKEN', default='')
+TELEGRAM_BOT_USERNAME = config('TELEGRAM_BOT_USERNAME', default='')
 
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE     = 'Asia/Phnom_Penh'

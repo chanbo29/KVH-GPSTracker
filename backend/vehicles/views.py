@@ -10,7 +10,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.generics import get_object_or_404
 from django.db import IntegrityError, models as djmodels
-from .throttling import LoginRateThrottle
+from .throttling import LoginRateThrottle, OtpVerifyThrottle
+from .telegram_bot import send_otp
 from .models import MaintenanceLog, FuelLog
 from .serializers import MaintenanceLogSerializer, FuelLogSerializer
 from .models import SparePart, StockMovement, VehicleDocument, Expense
@@ -342,6 +343,7 @@ class ClientViewSet(viewsets.ModelViewSet):
                 last_login  = 'Never',
                 request_limit        = _parse_request_limit(request.data.get('request_limit')),
                 request_limit_period = request.data.get('request_limit_period') or 'month',
+                phone_number = request.data.get('phone_number', ''),
             )
             client.save()
             print(f"=== CREATED: {client.name} | Perms: {client.permissions} ===")
@@ -369,6 +371,14 @@ class ClientViewSet(viewsets.ModelViewSet):
             instance.status = request.data['status']
         if 'vehicle_group' in request.data:
             instance.vehicle_group = request.data['vehicle_group']
+        if 'phone_number' in request.data:
+            new_phone = request.data['phone_number'] or ''
+            if new_phone != instance.phone_number:
+                # The old Telegram link (if any) was for the previous
+                # number -- clear it so OTPs don't go to the wrong person,
+                # and require them to re-link their contact.
+                instance.phone_number = new_phone
+                instance.telegram_chat_id = None
 
         # Only update password if provided -- hashed, never stored plain.
         if 'password' in request.data and request.data['password']:
@@ -468,6 +478,32 @@ def client_login(request):
         client.set_password(password)
         client.save(update_fields=['password'])
 
+    # Telegram OTP 2FA: only kicks in once this account has actually been
+    # linked (the user messaged the bot and shared their contact -- see
+    # poll_telegram). An account with a phone number set but not yet
+    # linked, or none at all, logs in exactly as before -- this is a
+    # per-user rollout, not an all-or-nothing switch, so nobody gets
+    # locked out the moment this deploys.
+    if client.telegram_chat_id:
+        code = client.generate_otp()
+        try:
+            send_otp(client.telegram_chat_id, code)
+        except Exception as e:
+            print(f"=== TELEGRAM SEND FAILED for {username}: {e} ===")
+            return Response(
+                {'error': 'Could not send your login code via Telegram. Please try again shortly.'},
+                status=502
+            )
+        print(f"=== OTP SENT: {username} ===")
+        return Response({'otp_required': True, 'client_id': client.client_id})
+
+    return _issue_login_response(client)
+
+
+def _issue_login_response(client):
+    """Shared by client_login (no 2FA needed) and client_verify_otp (2FA
+    just passed) -- issues the real session token and the same response
+    shape either way."""
     # Issue a fresh token -- this both logs the device in and silently
     # invalidates whatever token this account had before (e.g. an old
     # browser session), same as rotating credentials on every login.
@@ -497,7 +533,7 @@ def client_login(request):
         ]
         vehicle_group = ''
 
-    print(f"=== LOGIN SUCCESS: {username} | Role: {client.role} | Perms: {perms} ===")
+    print(f"=== LOGIN SUCCESS: {client.username} | Role: {client.role} | Perms: {perms} ===")
 
     return Response({
         'client_id':   client.client_id,
@@ -512,6 +548,37 @@ def client_login(request):
         'request_limit':        client.request_limit,
         'request_limit_period': client.request_limit_period,
     })
+
+
+# ── Client OTP Verify ────────────────────────────────────────────
+# Second step of login once client_login has replied {otp_required: true}.
+# No auth required to reach this either (same reasoning as client_login),
+# but rate-limited per-IP so the 6-digit code can't just be brute-forced.
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([OtpVerifyThrottle])
+def client_verify_otp(request):
+    client_id = request.data.get('client_id')
+    code      = str(request.data.get('code', '')).strip()
+
+    if not client_id or not code:
+        return Response({'error': 'client_id and code are required'}, status=400)
+
+    try:
+        client = Client.objects.get(pk=client_id)
+    except (Client.DoesNotExist, ValueError, TypeError):
+        # Same generic message as a wrong code -- don't reveal whether
+        # the client_id itself was valid.
+        return Response({'error': 'Invalid or expired code'}, status=400)
+
+    if client.status != 'active':
+        return Response({'error': 'Your account is inactive. Contact administrator.'}, status=400)
+
+    if not client.verify_otp(code):
+        return Response({'error': 'Invalid or expired code'}, status=400)
+
+    return _issue_login_response(client)
 
 
 # ── Client Logout ─────────────────────────────────────────────

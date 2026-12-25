@@ -208,13 +208,19 @@ class GPSDeviceSerializer(serializers.ModelSerializer):
 
 class ClientSerializer(serializers.ModelSerializer):
     permissions = serializers.SerializerMethodField()
+    # Never expose the raw telegram_chat_id (it's an internal messaging
+    # address, not something the UI needs) or otp_code/otp_expires_at (a
+    # live code, even expired, has no business leaving the server) --
+    # just whether this account has completed the Telegram link or not.
+    telegram_linked = serializers.SerializerMethodField()
 
     class Meta:
         model  = Client
         fields = ['client_id', 'name', 'username', 'email', 'password',
                   'role', 'status', 'permissions', 'vehicle_group', 'last_login', 'created_at',
-                  'request_limit', 'request_limit_period', 'request_count', 'request_count_reset_at']
-        read_only_fields = ['client_id', 'created_at', 'request_count', 'request_count_reset_at']
+                  'request_limit', 'request_limit_period', 'request_count', 'request_count_reset_at',
+                  'phone_number', 'telegram_linked']
+        read_only_fields = ['client_id', 'created_at', 'request_count', 'request_count_reset_at', 'telegram_linked']
         extra_kwargs = {
             # write_only: a saved (hashed) password is never sent back out in
             # a GET response -- ClientViewSet.create/update handle hashing
@@ -227,6 +233,7 @@ class ClientSerializer(serializers.ModelSerializer):
             'vehicle_group': { 'required': False, 'default': '',   'allow_blank': True },
             'request_limit': { 'required': False, 'allow_null': True },
             'request_limit_period': { 'required': False, 'default': 'month' },
+            'phone_number': { 'required': False, 'default': '',   'allow_blank': True },
         }
 
     def get_permissions(self, obj):
@@ -235,6 +242,9 @@ class ClientSerializer(serializers.ModelSerializer):
             return result if isinstance(result, list) else []
         except Exception:
             return []
+
+    def get_telegram_linked(self, obj):
+        return bool(obj.telegram_chat_id)
 
     def to_internal_value(self, data):
         data = data.copy()

@@ -67,3 +67,11 @@ class LoginRateThrottle(AnonRateThrottle):
     # Brute-force guard on /clients/login/ specifically -- keyed by IP
     # since there's no account to key it to before a login succeeds.
     scope = 'login'
+
+
+class OtpVerifyThrottle(AnonRateThrottle):
+    # Brute-force guard on /clients/verify-otp/ -- a 6-digit code is only
+    # ~1M possibilities, so this is defense in depth alongside the code's
+    # own 5-minute expiry and single-use consumption, not the only thing
+    # standing between a guesser and a real code.
+    scope = 'otp_verify'

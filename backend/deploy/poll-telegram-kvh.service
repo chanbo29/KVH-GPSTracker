@@ -1,0 +1,25 @@
+# Telegram long-polling service for KVH GPS Tracker's OTP-login feature.
+#
+# Install on the VPS (adjust User= if your gunicorn-kvh service uses a
+# different one -- check it with: systemctl cat gunicorn-kvh):
+#
+#   sudo cp backend/deploy/poll-telegram-kvh.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now poll-telegram-kvh
+#   sudo systemctl status poll-telegram-kvh
+#
+# Logs: sudo journalctl -u poll-telegram-kvh -f
+
+[Unit]
+Description=Telegram OTP-login polling for KVH GPS Tracker
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/var/www/kvh-gpstracker/backend
+ExecStart=/var/www/kvh-gpstracker/backend/venv/bin/python manage.py poll_telegram
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

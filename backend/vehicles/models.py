@@ -150,6 +150,19 @@ class Client(models.Model):
     request_count         = models.PositiveIntegerField(default=0, db_column='RequestCount')
     request_count_reset_at = models.DateTimeField(null=True, blank=True, db_column='RequestCountResetAt')
 
+    # ── Telegram OTP login ────────────────────────────────────────
+    # phone_number is set by an admin on the Add/Edit User form (the
+    # user's real Telegram-registered number). telegram_chat_id starts
+    # empty and is only filled in once that person actually opens the
+    # bot in Telegram and shares their contact -- Telegram bots can't
+    # message a phone number directly, only a chat that's already been
+    # opened with them. Until telegram_chat_id is set, OTP login for
+    # that account can't work yet (see client_login in views.py).
+    phone_number     = models.CharField(max_length=30, db_column='PhoneNumber', default='', blank=True)
+    telegram_chat_id = models.CharField(max_length=40, db_column='TelegramChatId', null=True, blank=True)
+    otp_code         = models.CharField(max_length=10, db_column='OtpCode', null=True, blank=True)
+    otp_expires_at   = models.DateTimeField(db_column='OtpExpiresAt', null=True, blank=True)
+
     class Meta:
         db_table = 'Clients'
 
@@ -171,6 +184,35 @@ class Client(models.Model):
             # before this field was hashed. Compare directly.
             return self.password == raw_password
         return check_password(raw_password, self.password)
+
+    # ── OTP helpers ───────────────────────────────────────────────
+    OTP_VALID_MINUTES = 5
+
+    def generate_otp(self):
+        """Create a fresh 6-digit code, valid for OTP_VALID_MINUTES, and
+        save it. Returns the plain code so the caller can send it."""
+        import secrets as _secrets
+        from django.utils import timezone as _timezone
+        import datetime as _datetime
+        code = f'{_secrets.randbelow(1_000_000):06d}'
+        self.otp_code = code
+        self.otp_expires_at = _timezone.now() + _datetime.timedelta(minutes=self.OTP_VALID_MINUTES)
+        self.save(update_fields=['otp_code', 'otp_expires_at'])
+        return code
+
+    def verify_otp(self, code):
+        """Check the code and, win or lose, consume it -- a code can only
+        ever be tried successfully once, and a wrong guess doesn't leave
+        the real one guessable by retrying."""
+        from django.utils import timezone as _timezone
+        valid = bool(
+            self.otp_code and code and self.otp_code == str(code).strip()
+            and self.otp_expires_at and _timezone.now() <= self.otp_expires_at
+        )
+        self.otp_code = None
+        self.otp_expires_at = None
+        self.save(update_fields=['otp_code', 'otp_expires_at'])
+        return valid
 
 
 class Geofence(models.Model):

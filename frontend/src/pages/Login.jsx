@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Eye, EyeOff, AlertCircle, LogIn, Cpu } from 'lucide-react'
+import { Eye, EyeOff, AlertCircle, LogIn, Cpu, MessageCircle, ArrowLeft } from 'lucide-react'
 import { t } from '../constants/i18n.js'
 
 const BLUE  = '#1B6BB5'
@@ -11,19 +11,28 @@ const GRAY  = '#64748B'
 const FAINT = '#94A3B8'
 const BORDER= '#E2E8F0'
 
-export default function Login({ onLogin, loading, error }) {
+export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp, onCancelOtp }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [focusU,   setFocusU]   = useState(false)
   const [focusP,   setFocusP]   = useState(false)
+  const [code,     setCode]     = useState('')
+  const [focusC,   setFocusC]   = useState(false)
 
   const canSubmit = username.trim() && password && !loading
+  const canVerify = code.trim().length === 6 && !loading
 
   const submit = async e => {
     e.preventDefault()
     if (!canSubmit) return
     await onLogin(username, password)
+  }
+
+  const submitOtp = async e => {
+    e.preventDefault()
+    if (!canVerify) return
+    await onVerifyOtp(code.trim())
   }
 
   return (
@@ -97,7 +106,80 @@ export default function Login({ onLogin, loading, error }) {
             </div>
           )}
 
-          {/* Form */}
+          {/* OTP step -- shown once the password step comes back needing a
+              Telegram code instead of logging straight in. */}
+          {otpPending ? (
+            <form onSubmit={submitOtp}>
+              <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:20 }}>
+                <div style={{ width:40, height:40, borderRadius:12, background:BLUEL, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                  <MessageCircle size={19} color={BLUE} />
+                </div>
+                <div style={{ fontSize:13, color:GRAY, lineHeight:1.4 }}>
+                  We sent a 6-digit code to your Telegram. Enter it below to finish signing in.
+                </div>
+              </div>
+
+              <div style={{ marginBottom:24 }}>
+                <label style={{ display:'block', fontSize:12, fontWeight:700, color:GRAY, marginBottom:7, letterSpacing:.3, textTransform:'uppercase' }}>
+                  Login Code
+                </label>
+                <div style={{
+                  display:'flex', alignItems:'center',
+                  border:`1.5px solid ${focusC ? BLUE : BORDER}`,
+                  borderRadius:12, background: focusC ? BLUEL : '#FAFBFC',
+                  transition:'all .2s', overflow:'hidden',
+                }}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={code}
+                    onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    onFocus={() => setFocusC(true)}
+                    onBlur={()  => setFocusC(false)}
+                    placeholder="000000"
+                    autoFocus
+                    style={{ width:'100%', padding:'13px 14px', border:'none', outline:'none', fontSize:22, letterSpacing:8, textAlign:'center', color:NAVY, background:'transparent', fontWeight:700 }}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!canVerify}
+                style={{
+                  width:'100%', padding:'14px',
+                  background: canVerify ? `linear-gradient(135deg, ${BLUED}, ${BLUE})` : BORDER,
+                  color: canVerify ? 'white' : FAINT,
+                  border:'none', borderRadius:13,
+                  fontSize:15, fontWeight:700,
+                  cursor: canVerify ? 'pointer' : 'not-allowed',
+                  display:'flex', alignItems:'center', justifyContent:'center', gap:10,
+                  boxShadow: canVerify ? `0 6px 20px ${BLUE}44` : 'none',
+                  transition:'all .2s', letterSpacing:.2, marginBottom:14,
+                }}>
+                {loading ? (
+                  <>
+                    <div style={{ width:18, height:18, borderRadius:'50%', border:'2.5px solid rgba(255,255,255,.3)', borderTopColor:'white', animation:'kvh-spin .7s linear infinite', flexShrink:0 }}/>
+                    Verifying…
+                  </>
+                ) : (
+                  <>
+                    <LogIn size={17}/>
+                    Verify & Sign In
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onCancelOtp}
+                style={{ width:'100%', padding:'10px', background:'none', border:'none', cursor:'pointer', color:GRAY, fontSize:13, fontWeight:600, display:'flex', alignItems:'center', justifyContent:'center', gap:6 }}>
+                <ArrowLeft size={14} /> Back to username &amp; password
+              </button>
+            </form>
+          ) : (
           <form onSubmit={submit}>
 
             {/* Username field */}
@@ -196,6 +278,7 @@ export default function Login({ onLogin, loading, error }) {
               )}
             </button>
           </form>
+          )}
         </div>
 
         {/* Card bottom footer */}
