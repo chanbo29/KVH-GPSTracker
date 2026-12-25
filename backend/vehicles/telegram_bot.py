@@ -26,10 +26,12 @@ def _call(method, **params):
     return data['result']
 
 
-def send_message(chat_id, text, reply_markup=None):
+def send_message(chat_id, text, reply_markup=None, parse_mode=None):
     params = {'chat_id': chat_id, 'text': text}
     if reply_markup is not None:
         params['reply_markup'] = reply_markup
+    if parse_mode is not None:
+        params['parse_mode'] = parse_mode
     return _call('sendMessage', **params)
 
 
@@ -44,10 +46,17 @@ def send_contact_request(chat_id, text):
 
 
 def send_otp(chat_id, code):
+    # Wrapping the code in <code> (HTML parse_mode) renders it bold/
+    # monospace AND makes it tap-to-copy in every Telegram client (mobile,
+    # desktop, web) -- no custom keyboard/button needed for that, Telegram
+    # does it natively for anything in a <code> tag.
     return send_message(
         chat_id,
-        f"Your KVH Fleet login code is: {code}\n\n"
-        f"It expires in 5 minutes. If you didn't try to log in, ignore this message."
+        f"🔐 <b>KVH Fleet login code</b>\n\n"
+        f"<code>{code}</code>\n"
+        f"<i>Tap the code to copy it</i>\n\n"
+        f"Expires in 5 minutes. If you didn't try to log in, you can ignore this message.",
+        parse_mode='HTML',
     )
 
 
