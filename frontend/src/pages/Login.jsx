@@ -11,7 +11,7 @@ const GRAY  = '#64748B'
 const FAINT = '#94A3B8'
 const BORDER= '#E2E8F0'
 
-export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp, onCancelOtp }) {
+export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp, onCancelOtp, linkRequired, onCancelLinkRequired }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
@@ -34,6 +34,10 @@ export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp
     if (!canVerify) return
     await onVerifyOtp(code.trim())
   }
+
+  // Retry after actually linking in Telegram -- same username/password
+  // still in state, so this just re-runs login() to check fresh.
+  const retryAfterLink = () => onLogin(username, password)
 
   return (
     <div style={{
@@ -106,9 +110,73 @@ export default function Login({ onLogin, loading, error, otpPending, onVerifyOtp
             </div>
           )}
 
-          {/* OTP step -- shown once the password step comes back needing a
-              Telegram code instead of logging straight in. */}
-          {otpPending ? (
+          {/* Link-required step -- the password was correct, but this
+              account has a phone number and hasn't linked Telegram yet.
+              Login is refused until they do. */}
+          {linkRequired ? (
+            <div>
+              <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:20 }}>
+                <div style={{ width:40, height:40, borderRadius:12, background:BLUEL, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                  <MessageCircle size={19} color={BLUE} />
+                </div>
+                <div style={{ fontSize:13, color:GRAY, lineHeight:1.4 }}>
+                  Your password is correct, but this account needs to link Telegram before signing in.
+                </div>
+              </div>
+
+              <ol style={{ margin:'0 0 24px', paddingLeft:20, fontSize:13.5, color:NAVY, lineHeight:1.9 }}>
+                <li>
+                  Open Telegram and message{' '}
+                  {linkRequired.botUsername ? (
+                    <a
+                      href={`https://t.me/${linkRequired.botUsername}`}
+                      target="_blank" rel="noreferrer"
+                      style={{ color:BLUE, fontWeight:700, textDecoration:'none' }}
+                    >
+                      @{linkRequired.botUsername}
+                    </a>
+                  ) : 'the KVH login bot'}
+                </li>
+                <li>Send <strong>/start</strong></li>
+                <li>Tap <strong>Share my contact</strong> when it asks</li>
+              </ol>
+
+              <button
+                type="button"
+                onClick={retryAfterLink}
+                disabled={loading}
+                style={{
+                  width:'100%', padding:'14px',
+                  background: loading ? BORDER : `linear-gradient(135deg, ${BLUED}, ${BLUE})`,
+                  color: loading ? FAINT : 'white',
+                  border:'none', borderRadius:13,
+                  fontSize:15, fontWeight:700,
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  display:'flex', alignItems:'center', justifyContent:'center', gap:10,
+                  boxShadow: loading ? 'none' : `0 6px 20px ${BLUE}44`,
+                  transition:'all .2s', letterSpacing:.2, marginBottom:14,
+                }}>
+                {loading ? (
+                  <>
+                    <div style={{ width:18, height:18, borderRadius:'50%', border:'2.5px solid rgba(255,255,255,.3)', borderTopColor:'white', animation:'kvh-spin .7s linear infinite', flexShrink:0 }}/>
+                    Checking…
+                  </>
+                ) : (
+                  <>
+                    <LogIn size={17}/>
+                    I've linked it — Try again
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onCancelLinkRequired}
+                style={{ width:'100%', padding:'10px', background:'none', border:'none', cursor:'pointer', color:GRAY, fontSize:13, fontWeight:600, display:'flex', alignItems:'center', justifyContent:'center', gap:6 }}>
+                <ArrowLeft size={14} /> Back to username &amp; password
+              </button>
+            </div>
+          ) : otpPending ? (
             <form onSubmit={submitOtp}>
               <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:20 }}>
                 <div style={{ width:40, height:40, borderRadius:12, background:BLUEL, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>

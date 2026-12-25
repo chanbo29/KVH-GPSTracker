@@ -2,6 +2,7 @@ import json
 import secrets
 import datetime
 import pytz
+from django.conf import settings
 from django.utils import timezone
 from django.contrib.auth.hashers import make_password, identify_hasher
 from rest_framework import viewsets, status
@@ -504,13 +505,24 @@ def client_login(request):
         client.set_password(password)
         client.save(update_fields=['password'])
 
-    # Telegram OTP 2FA: only kicks in once this account has actually been
-    # linked (the user messaged the bot and shared their contact -- see
-    # poll_telegram). An account with a phone number set but not yet
-    # linked, or none at all, logs in exactly as before -- this is a
-    # per-user rollout, not an all-or-nothing switch, so nobody gets
-    # locked out the moment this deploys.
-    if client.telegram_chat_id:
+    # Telegram OTP 2FA: once an account has a phone number, Telegram
+    # linking is mandatory before login succeeds -- it's not enough to
+    # just have the number on file, since that's the admin setting it up,
+    # not the user proving they hold that phone. A user whose number is
+    # set but who hasn't yet messaged the bot (see poll_telegram) is
+    # refused here and told how to link; once linked, every login needs
+    # a fresh code. An account with no phone number at all logs in with
+    # just the password, same as before.
+    if client.phone_number:
+        if not client.telegram_chat_id:
+            print(f"=== TELEGRAM NOT LINKED: {username} ===")
+            # 200, not an error status -- same convention as otp_required
+            # below: the password was correct, this is the next step of
+            # login, not a failure the frontend should show as one.
+            return Response({
+                'telegram_link_required': True,
+                'bot_username': settings.TELEGRAM_BOT_USERNAME,
+            })
         code = client.generate_otp()
         try:
             send_otp(client.telegram_chat_id, code)

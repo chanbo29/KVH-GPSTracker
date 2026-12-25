@@ -185,6 +185,7 @@ export default function App() {
   const [loginErr, setLoginErr] = useState('')
   const [loginBusy,setLoginBusy]= useState(false)
   const [otpPending, setOtpPending] = useState(null) // null, or { client_id } once login() asks for a Telegram code
+  const [linkRequired, setLinkRequired] = useState(null) // null, or { botUsername } when the account has a phone number but hasn't linked Telegram yet
 
   /* ── Restore session (persists up to 30 days, not just this tab) ── */
   useEffect(() => {
@@ -254,6 +255,13 @@ export default function App() {
     try {
       const res = await api.clients.login({ username: username.trim(), password })
 
+      // Password was right, but this account has a phone number and
+      // hasn't linked Telegram yet -- login is refused until they do.
+      if (res?.telegram_link_required) {
+        setLinkRequired({ botUsername: res.bot_username })
+        return
+      }
+
       // This account has Telegram 2FA linked -- client_login sent a code
       // instead of a token. Switch the Login screen into its OTP step;
       // handleVerifyOtp (below) finishes the job once the code comes back.
@@ -290,6 +298,11 @@ export default function App() {
   // or the code expired and they'd rather re-enter their password than
   // wait) -- a fresh login() call issues a brand new code either way.
   const handleCancelOtp = () => { setOtpPending(null); setLoginErr('') }
+
+  // Back out of the "link Telegram first" step -- same idea: re-submitting
+  // the password re-checks telegram_chat_id fresh, so this is also how
+  // someone retries after actually linking in Telegram.
+  const handleCancelLinkRequired = () => { setLinkRequired(null); setLoginErr('') }
 
   /* ── LOGOUT ────────────────────────────────────────────── */
   // Local-only: drops the UI back to the login screen without calling the
@@ -337,6 +350,8 @@ export default function App() {
           otpPending={!!otpPending}
           onVerifyOtp={handleVerifyOtp}
           onCancelOtp={handleCancelOtp}
+          linkRequired={linkRequired}
+          onCancelLinkRequired={handleCancelLinkRequired}
         />
       </UIProvider>
     )
