@@ -422,13 +422,14 @@ export default function Sidebar({ current, active, onNav, unread = 0, user, onLo
         </div>
       </div>
 
-      {/* ── Floating collapse toggle — sits on the sidebar's edge instead of competing ── */}
-      {/* ── with the logo for space in the header row.                                ── */}
+      {/* ── Floating collapse toggle — kept fully inside the sidebar's own width ── */}
+      {/* ── (not straddling the border) so it can never sit on top of page      ── */}
+      {/* ── content, now that pages can start flush at the very top.            ── */}
       <button
         onClick={() => setCollapsed(c => !c)}
         title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
         style={{
-          position:'absolute', top:24, right:-12, width:24, height:24, borderRadius:'50%',
+          position:'absolute', top:24, right:8, width:24, height:24, borderRadius:'50%',
           background:C.card, border:`1px solid ${HAIRLINE}`, color:C.muted,
           display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer',
           boxShadow:'0 2px 8px rgba(15,23,42,.12)', zIndex:50,
