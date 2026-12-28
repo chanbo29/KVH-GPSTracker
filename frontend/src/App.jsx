@@ -8,7 +8,6 @@ import { UIProvider } from './components/ui/UIProvider.jsx'
 import Login        from './pages/Login.jsx'
 import MobileApp    from './components/MobileApp.jsx'
 import Sidebar      from './components/layout/Sidebar.jsx'
-import Header       from './components/layout/Header.jsx'
 
 import Dashboard    from './pages/Dashboard.jsx'
 import LiveTracking from './pages/LiveTracking.jsx'
@@ -404,9 +403,8 @@ export default function App() {
   return (
     <UIProvider>
       <div style={{ display:'flex', height:'100vh', overflow:'hidden', background:C.bg, fontFamily:"'Inter','Kantumruy Pro',system-ui,-apple-system,sans-serif" }}>
-        <Sidebar nav={visibleNav} active={safePage} onNav={navigate} user={user} onLogout={handleLogout}/>
+        <Sidebar nav={visibleNav} active={safePage} onNav={navigate} user={user} onLogout={handleLogout} lang={lang} onToggleLanguage={toggleLanguage}/>
         <div style={{ flex:1, display:'flex', flexDirection:'column', overflow:'hidden', minWidth:0 }}>
-          <Header page={safePage} user={user} onLogout={handleLogout} onNavigate={navigate} lang={lang} onToggleLanguage={toggleLanguage}/>
           <main ref={mainRef} style={{ flex:1, overflowY:'auto', overflowX:'hidden', background:C.bg }}>
             <Page id={safePage} navigate={navigate}/>
           </main>

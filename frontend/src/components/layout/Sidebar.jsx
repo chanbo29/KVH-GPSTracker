@@ -1,8 +1,21 @@
 import { useState, useEffect, useRef } from 'react'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Bell, Languages, ChevronDown, LogOut, Info, Cpu } from 'lucide-react'
 import { C } from '../../constants/colors.js'
 import { NAV } from '../../constants/nav.js'
 import { t } from '../../constants/i18n.js'
+
+/* Put your image in frontend/public/ and set the file name here -- same
+   convention the old Header used for the account avatar, now living here
+   instead. If the file is missing, the initials badge shows instead. */
+const DEFAULT_AVATAR = 'pf.png'
+const AVATAR_FIT     = 'cover'
+
+function initials(name = '') {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+}
 
 const EASE = 'cubic-bezier(.4,0,.2,1)'
 
@@ -45,10 +58,49 @@ function FadeLabel({ collapsed, maxWidth = 160, style, children }) {
   )
 }
 
-export default function Sidebar({ current, active, onNav, unread = 0, user }) {
+export default function Sidebar({ current, active, onNav, unread = 0, user, onLogout, lang, onToggleLanguage }) {
   const currentPage = current ?? active   // accepts either prop name, in case App.jsx passes 'active'
   const [collapsed, setCollapsed] = useState(false)
   const [mounted,   setMounted]   = useState(false)
+
+  // ── Moved here from the old Header: clock, language toggle, notification
+  // bell, and the account dropdown (About / Config Info / Sign out) --
+  // Header.jsx is gone, this is now the only chrome outside page content.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const isKhmer = lang === 'km'
+
+  const avatarSrc = user?.photo || DEFAULT_AVATAR
+  const [imgFailed, setImgFailed] = useState(false)
+  useEffect(() => { setImgFailed(false) }, [avatarSrc])
+
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [accountPos,  setAccountPos]  = useState(null) // { bottom, left } in viewport coords
+  const accountRef = useRef(null)
+  const accountBtnRef = useRef(null)
+
+  const toggleAccountMenu = () => {
+    if (!accountOpen && accountBtnRef.current) {
+      const r = accountBtnRef.current.getBoundingClientRect()
+      setAccountPos({
+        bottom: window.innerHeight - r.top + 8,
+        left:   collapsed ? r.right + 10 : r.left,
+      })
+    }
+    setAccountOpen(o => !o)
+  }
+
+  useEffect(() => {
+    if (!accountOpen) return
+    const onClick = e => { if (accountRef.current && !accountRef.current.contains(e.target)) setAccountOpen(false) }
+    const onKey   = e => { if (e.key === 'Escape') setAccountOpen(false) }
+    document.addEventListener('mousedown', onClick)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onClick); document.removeEventListener('keydown', onKey) }
+  }, [accountOpen])
 
   // Auto-collapse the sidebar only when navigating AWAY FROM the Menu page
   // (e.g. tapping any tile there) — ordinary Sidebar navigation elsewhere
@@ -159,7 +211,10 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
 
   return (
     <div style={{ position:'relative', width: collapsed ? 72 : 240, minWidth: collapsed ? 72 : 240, flexShrink:0, zIndex:10, height:'100vh', transition: `width .24s ${EASE}, min-width .24s ${EASE}` }}>
-      <style>{`@keyframes kvhLivePulse{0%{box-shadow:0 0 0 0 rgba(37,99,235,.4)}70%{box-shadow:0 0 0 6px rgba(37,99,235,0)}100%{box-shadow:0 0 0 0 rgba(37,99,235,0)}}`}</style>
+      <style>{`
+        @keyframes kvhLivePulse{0%{box-shadow:0 0 0 0 rgba(37,99,235,.4)}70%{box-shadow:0 0 0 6px rgba(37,99,235,0)}100%{box-shadow:0 0 0 0 rgba(37,99,235,0)}}
+        @keyframes kvh-menu-pop-up { from { opacity:0; transform:translateY(6px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
+      `}</style>
       <div style={{
         width:'100%', height:'100%',
         background: C.card,
@@ -184,6 +239,51 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
         }}>
           <div style={{ textAlign:'left', color:C.muted, fontSize:10.5, fontWeight:500, letterSpacing:.3, padding:'0 18px 14px', whiteSpace:'nowrap' }}>
             {t('sidebar.subtitle')}
+          </div>
+        </div>
+
+        {/* ── Utility row — clock, language toggle, notification bell ── */}
+        {/* ── (moved here from the old Header, which is now gone)      ── */}
+        <div style={{
+          display:'flex', alignItems:'center', gap:8,
+          justifyContent: collapsed ? 'center' : 'space-between',
+          padding: collapsed ? '0 8px 14px' : '0 18px 14px',
+          transition: `padding .24s ${EASE}`,
+        }}>
+          <FadeLabel collapsed={collapsed} maxWidth={80}>
+            <span style={{ color:C.faint, fontSize:11.5, fontVariantNumeric:'tabular-nums', whiteSpace:'nowrap' }}>
+              {now.toLocaleTimeString('en-US', { hour12: true })}
+            </span>
+          </FadeLabel>
+
+          <div style={{ display:'flex', alignItems:'center', gap:2 }}>
+            <button
+              onClick={onToggleLanguage}
+              aria-label={isKhmer ? t('header.toEnglish') : t('header.toKhmer')}
+              title={isKhmer ? t('header.toEnglish') : t('header.toKhmer')}
+              style={{ background:'transparent', border:'none', cursor:'pointer', display:'flex', alignItems:'center', gap:4, padding:6, borderRadius:7, color:C.faint, fontSize:11.5, fontWeight:600, transition:`background .15s ${EASE}, color .15s ${EASE}` }}
+              onMouseEnter={e => { e.currentTarget.style.color = C.mid; e.currentTarget.style.background = HOVER_BG }}
+              onMouseLeave={e => { e.currentTarget.style.color = C.faint; e.currentTarget.style.background = 'transparent' }}
+            >
+              <Languages size={14} />
+              <FadeLabel collapsed={collapsed} maxWidth={22}><span>{isKhmer ? 'KM' : 'EN'}</span></FadeLabel>
+            </button>
+
+            <button
+              onClick={() => onNav('alerts')}
+              aria-label="Alerts"
+              title={t('nav.alerts')}
+              style={{ position:'relative', background:'transparent', border:'none', cursor:'pointer', display:'flex', padding:6, borderRadius:7, color:C.faint, transition:`background .15s ${EASE}, color .15s ${EASE}` }}
+              onMouseEnter={e => { e.currentTarget.style.color = C.mid; e.currentTarget.style.background = HOVER_BG }}
+              onMouseLeave={e => { e.currentTarget.style.color = C.faint; e.currentTarget.style.background = 'transparent' }}
+            >
+              <Bell size={15} />
+              {unread > 0 && (
+                <span style={{ position:'absolute', top:1, right:1, background:'#EF4444', color:'white', borderRadius:'50%', minWidth:14, height:14, padding:'0 3px', display:'flex', alignItems:'center', justifyContent:'center', fontSize:8, fontWeight:700 }}>
+                  {unread > 9 ? '9+' : unread}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 
@@ -230,14 +330,95 @@ export default function Sidebar({ current, active, onNav, unread = 0, user }) {
           </div>
         </div>
 
-        {/* ── Quiet footer — grounds the bottom now that the profile block has moved to the header ── */}
-        <div style={{ borderTop:`1px solid ${HAIRLINE}`, padding: collapsed ? '12px 8px' : '12px 18px', textAlign: collapsed ? 'center' : 'left', transition: `padding .24s ${EASE}` }}>
-          <FadeLabel collapsed={collapsed} maxWidth={160}>
-            <span style={{ color:C.faint, fontSize:10, fontWeight:500, letterSpacing:.3, whiteSpace:'nowrap' }}>
-              KVH Fleet Management
-            </span>
-          </FadeLabel>
-          {collapsed && <span style={{ color:C.faint, fontSize:9, fontWeight:600 }}>KVH</span>}
+        {/* ── Account — moved here from the old Header's profile dropdown ── */}
+        <div ref={accountRef} style={{ position:'relative', borderTop:`1px solid ${HAIRLINE}` }}>
+          <button
+            ref={accountBtnRef}
+            onClick={toggleAccountMenu}
+            aria-haspopup="true"
+            aria-expanded={accountOpen}
+            style={{
+              width:'100%', display:'flex', alignItems:'center', gap:9,
+              justifyContent: collapsed ? 'center' : 'flex-start',
+              padding: collapsed ? '12px 8px' : '10px 14px',
+              background:'transparent', border:'none', cursor:'pointer',
+              transition: `padding .24s ${EASE}, background .15s ${EASE}`,
+            }}
+            onMouseEnter={e => { e.currentTarget.style.background = HOVER_BG }}
+            onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
+          >
+            <div style={{
+              width:30, height:30, borderRadius:'50%', flexShrink:0, overflow:'hidden',
+              border:`1px solid ${HAIRLINE}`, background: imgFailed ? ACCENT : C.card,
+              display:'flex', alignItems:'center', justifyContent:'center',
+              color:'white', fontSize:11, fontWeight:700,
+            }}>
+              {imgFailed ? (
+                initials(user?.name || user?.username || 'Admin KVH')
+              ) : (
+                <img
+                  src={avatarSrc}
+                  alt="Profile"
+                  onError={() => setImgFailed(true)}
+                  style={{ width:'100%', height:'100%', objectFit:AVATAR_FIT, display:'block' }}
+                />
+              )}
+            </div>
+            <FadeLabel collapsed={collapsed} maxWidth={130} style={{ flex:1, minWidth:0 }}>
+              <div style={{ color:'#1E3A8A', fontSize:12.5, fontWeight:700, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis', textAlign:'left' }}>
+                {user?.name || 'Admin KVH'}
+              </div>
+            </FadeLabel>
+            {!collapsed && (
+              <ChevronDown size={13} color={C.faint} style={{ transition:'transform .15s ease', transform: accountOpen ? 'rotate(180deg)' : 'rotate(0deg)', flexShrink:0 }}/>
+            )}
+          </button>
+
+          {accountOpen && accountPos && (
+            <div style={{
+              position:'fixed', bottom: accountPos.bottom, left: accountPos.left, minWidth:190,
+              background:C.card, border:`1px solid ${HAIRLINE}`, borderRadius:10,
+              boxShadow:'0 -10px 28px rgba(15,23,42,.14)',
+              overflow:'hidden', zIndex:50, animation:'kvh-menu-pop-up .14s ease-out',
+            }}>
+              <div style={{ padding:'12px 14px', borderBottom:`1px solid ${HAIRLINE}` }}>
+                <div style={{ color:'#1E3A8A', fontSize:13, fontWeight:700, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
+                  {user?.name || 'Admin KVH'}
+                </div>
+                <div style={{ color:C.faint, fontSize:11, marginTop:2, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
+                  {user?.email || user?.username || 'admin'}
+                </div>
+              </div>
+              <button
+                onClick={() => { setAccountOpen(false); onNav('about') }}
+                style={{ width:'100%', display:'flex', alignItems:'center', gap:9, padding:'10px 14px', background:'transparent', border:'none', cursor:'pointer', color:C.mid, fontSize:12.5, fontWeight:600, transition:'background .12s ease' }}
+                onMouseEnter={e => { e.currentTarget.style.background = HOVER_BG }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
+              >
+                <Info size={14} />
+                {t('header.about')}
+              </button>
+              <button
+                onClick={() => { setAccountOpen(false); onNav('configInfo') }}
+                style={{ width:'100%', display:'flex', alignItems:'center', gap:9, padding:'10px 14px', background:'transparent', border:'none', cursor:'pointer', color:C.mid, fontSize:12.5, fontWeight:600, transition:'background .12s ease' }}
+                onMouseEnter={e => { e.currentTarget.style.background = HOVER_BG }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
+              >
+                <Cpu size={14} />
+                {t('header.configInfo')}
+              </button>
+              <div style={{ height:1, background:HAIRLINE, margin:'4px 0' }} />
+              <button
+                onClick={() => { setAccountOpen(false); onLogout?.() }}
+                style={{ width:'100%', display:'flex', alignItems:'center', gap:9, padding:'10px 14px', background:'transparent', border:'none', cursor:'pointer', color:'#DC2626', fontSize:12.5, fontWeight:600, transition:'background .12s ease' }}
+                onMouseEnter={e => { e.currentTarget.style.background = '#FEF2F2' }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
+              >
+                <LogOut size={14} />
+                {t('sidebar.signOut')}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
