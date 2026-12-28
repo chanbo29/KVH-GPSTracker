@@ -68,8 +68,35 @@ export default function ConfigInfo({ navigate }) {
   const toast = useToast()
   const [copied, setCopied] = useState('')
 
+  // navigator.clipboard is only available in a secure context (HTTPS or
+  // localhost) -- on the VPS's current plain-HTTP origin it's missing/blocked
+  // entirely, so the old code's bare try/catch silently did nothing while
+  // still claiming success. Fall back to a hidden textarea + execCommand
+  // (same fix already used in the GPS Devices quick-add SMS panel).
+  const copyText = async text => {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      try {
+        const ta = document.createElement('textarea')
+        ta.value = text
+        ta.style.position = 'fixed'
+        ta.style.opacity = '0'
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand('copy')
+        document.body.removeChild(ta)
+        return true
+      } catch {
+        return false
+      }
+    }
+  }
+
   const copy = async (key, text) => {
-    try { await navigator.clipboard.writeText(text) } catch {}
+    const ok = await copyText(text)
+    if (!ok) { toast('Could not copy — select and copy manually', 'error'); return }
     setCopied(key)
     toast('Copied', 'success')
     setTimeout(() => setCopied(c => (c === key ? '' : c)), 1500)
@@ -77,8 +104,8 @@ export default function ConfigInfo({ navigate }) {
 
   const copyAll = async () => {
     const text = commands().map(([, , cmd]) => cmd).join('\n')
-    try { await navigator.clipboard.writeText(text) } catch {}
-    toast('All 4 commands copied', 'success')
+    const ok = await copyText(text)
+    toast(ok ? 'All 4 commands copied' : 'Could not copy — select and copy manually', ok ? 'success' : 'error')
   }
 
   return (
