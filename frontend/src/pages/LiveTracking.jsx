@@ -422,6 +422,17 @@ function makePulse(map, lat, lng) {
 export default function LiveTracking() {
   const [vehicles, setVehicles] = useState([])
   const [selected, setSelected] = useState(null)
+  // Floating map labels only show for whichever vehicle is currently
+  // selected -- kept in a ref (mirroring selected) so the label-visibility
+  // code below always reads the latest value without needing to be listed
+  // as a dependency everywhere it's used.
+  const selectedRef = useRef(null)
+  useEffect(() => {
+    selectedRef.current = selected
+    Object.keys(infoWins.current).forEach(imei => {
+      infoWins.current[imei]?.setVisible(zoomLevelRef.current >= CLUSTER_LABEL_ZOOM && selected?.imei === imei && !prevGrouped.current.has(imei))
+    })
+  }, [selected])
   // Reverse-geocoded address for whichever vehicle is selected -- re-looked
   // up only when its (rounded) position actually changes, not on every 5s
   // poll, to keep from spamming the Geocoder API.
@@ -449,7 +460,7 @@ export default function LiveTracking() {
   useEffect(() => {
     zoomLevelRef.current = zoomLevel
     Object.keys(infoWins.current).forEach(imei => {
-      infoWins.current[imei]?.setVisible(zoomLevel >= CLUSTER_LABEL_ZOOM && !hiddenLabelsRef.current.has(imei) && !prevGrouped.current.has(imei))
+      infoWins.current[imei]?.setVisible(zoomLevel >= CLUSTER_LABEL_ZOOM && selectedRef.current?.imei === imei && !prevGrouped.current.has(imei))
     })
   }, [zoomLevel])
   // Which vehicles' floating map labels are checked "on" in the sidebar
@@ -479,9 +490,6 @@ export default function LiveTracking() {
   useEffect(() => {
     hiddenLabelsRef.current = hiddenLabels
     try { localStorage.setItem(hiddenLabelsStorageKey(), JSON.stringify([...hiddenLabels])) } catch {}
-    Object.keys(infoWins.current).forEach(imei => {
-      infoWins.current[imei]?.setVisible(zoomLevelRef.current >= CLUSTER_LABEL_ZOOM && !hiddenLabels.has(imei) && !prevGrouped.current.has(imei))
-    })
   }, [hiddenLabels])
   const toggleLabel = (imei) => {
     setHiddenLabels(prev => {
@@ -771,12 +779,12 @@ export default function LiveTracking() {
         // exists — no click needed — gliding smoothly with the pin.
         const LabelCls = getVehicleLabelClass()
         infoWins.current[v.imei] = new LabelCls(gmap.current, { lat, lng }, mkInfoHtml(v), st(dispStatus(v)).color)
-        infoWins.current[v.imei].setVisible(zoomLevelRef.current >= CLUSTER_LABEL_ZOOM && !hiddenLabelsRef.current.has(v.imei) && !prevGrouped.current.has(v.imei))
+        infoWins.current[v.imei].setVisible(zoomLevelRef.current >= CLUSTER_LABEL_ZOOM && selectedRef.current?.imei === v.imei && !prevGrouped.current.has(v.imei))
       }
       // Keep the always-visible label in sync with live position/data
       if (infoWins.current[v.imei]) {
         infoWins.current[v.imei].update({ lat, lng }, mkInfoHtml(v))
-        infoWins.current[v.imei].setVisible(zoomLevelRef.current >= CLUSTER_LABEL_ZOOM && !hiddenLabelsRef.current.has(v.imei) && !prevGrouped.current.has(v.imei))
+        infoWins.current[v.imei].setVisible(zoomLevelRef.current >= CLUSTER_LABEL_ZOOM && selectedRef.current?.imei === v.imei && !prevGrouped.current.has(v.imei))
       }
       if (isMoving) {
         if (pulses.current[v.imei]) pulses.current[v.imei].setCenter(lat,lng)
@@ -792,6 +800,14 @@ export default function LiveTracking() {
     const map = new window.google.maps.Map(mapRef.current, {
       center: { lat:11.5564, lng:104.9282 }, zoom: 13,
       streetViewControl: false, mapTypeControl: false, fullscreenControl: false,
+      // Stops Google's own default highlight (a colored building-footprint
+      // overlay) from appearing whenever a click lands near a POI/building
+      // underneath one of our vehicle markers. That highlight has no public
+      // API to dismiss it -- it only clears when the user clicks elsewhere
+      // on the map -- so closing our own vehicle detail panel can never
+      // close it. Disabling clickable icons here stops it from ever
+      // triggering in the first place.
+      clickableIcons: false,
       // Hide Google's own point-of-interest pins (hospitals, shops,
       // landmarks, transit stops) -- those are base-map clutter that's
       // easy to mistake for one of our own vehicle markers, especially
@@ -828,7 +844,7 @@ export default function LiveTracking() {
       })
       prevGrouped.current = nowGrouped
       Object.keys(infoWins.current).forEach(imei => {
-        infoWins.current[imei]?.setVisible(zoomLevelRef.current >= CLUSTER_LABEL_ZOOM && !hiddenLabelsRef.current.has(imei) && !nowGrouped.has(imei))
+        infoWins.current[imei]?.setVisible(zoomLevelRef.current >= CLUSTER_LABEL_ZOOM && selectedRef.current?.imei === imei && !nowGrouped.has(imei))
       })
     })
     map.addListener('zoom_changed', () => setZoomLevel(map.getZoom()))
