@@ -889,10 +889,22 @@ export default function LiveTracking() {
     // blank map, so clicking one of these in the list does nothing.
     if (!v.lat || parseFloat(v.lat) === 0) return
     setSelected(v)
+    // Selecting a vehicle always shows it on the map too, even if it was
+    // previously unchecked -- selecting and hiding shouldn't fight each
+    // other.
+    setHiddenLabels(prev => { if (!prev.has(labelKey(v))) return prev; const next = new Set(prev); next.delete(labelKey(v)); return next })
     if(gmap.current){
       gmap.current.panTo({ lat:parseFloat(v.lat), lng:parseFloat(v.lng) })
       gmap.current.setZoom(18)
     }
+  }
+
+  // Deselecting a vehicle (closing its detail panel, or clicking its
+  // already-selected row again) also hides it from the map -- tying
+  // "closed" and "hidden" together the way the sidebar checkbox does.
+  const deselect = v => {
+    setSelected(null)
+    if (v) setHiddenLabels(prev => { if (prev.has(labelKey(v))) return prev; const next = new Set(prev); next.add(labelKey(v)); return next })
   }
 
   // Zoom/pan to frame every vehicle that currently has a GPS fix, so the
@@ -945,7 +957,7 @@ export default function LiveTracking() {
     return (
       <div key={v.imei}
         className={isSel?'':'kvh-vrow'}
-        onClick={()=>isSel ? setSelected(null) : focus(v)}
+        onClick={()=>isSel ? deselect(v) : focus(v)}
         style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 10px', marginBottom:3, borderRadius:10, cursor: hasFix ? 'pointer' : 'default',
           background: isSel ? T.blueL : 'white',
           border:     isSel ? `1.5px solid ${T.blue}` : '1.5px solid '+T.border,
@@ -1255,7 +1267,7 @@ export default function LiveTracking() {
                         {selected.name} · {selected.plate}
                       </div>
                     </div>
-                    <button onClick={()=>setSelected(null)}
+                    <button onClick={()=>deselect(selected)}
                       style={{ width:26, height:26, borderRadius:7, background:'none', border:'none', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:T.faint, flexShrink:0, marginTop:-2, marginRight:-4 }}>
                       <X size={15}/>
                     </button>
