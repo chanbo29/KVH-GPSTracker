@@ -940,7 +940,7 @@ export default function LiveTracking() {
     return (
       <div key={v.imei}
         className={isSel?'':'kvh-vrow'}
-        onClick={()=>focus(v)}
+        onClick={()=>isSel ? setSelected(null) : focus(v)}
         style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 10px', marginBottom:3, borderRadius:10, cursor:'pointer',
           background: isSel ? T.blueL : 'white',
           border:     isSel ? `1.5px solid ${T.blue}` : '1.5px solid '+T.border,
