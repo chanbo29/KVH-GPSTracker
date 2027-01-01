@@ -12,7 +12,7 @@ const PROTOCOLS = ['GT06','TK103','H02','GT02','Other']
 const TYPES = ['Car','Motor']
 const BLANK = { imei:'', model:'GPS', sim_number:'', vehicle:'', protocol:'GT06', gps_status:'offline' }
 const QUICK_BLANK = { imei:'', sim_number:'', protocol:'GT06', driver:'', type:'Car', plate:'', group:'Ungrouped' }
-const SMS_DEFAULT = { apn:'metfone', ip:'189.31.81.229', port:'443', interval:'10' }
+const SMS_DEFAULT = { apn:'metfone', ip:'167.99.67.243', port:'5023', interval:'10' }
 
 /* ── Driver name field for the quick-add row -- lets staff either pick an
    existing driver from a searchable dropdown or just type a brand-new

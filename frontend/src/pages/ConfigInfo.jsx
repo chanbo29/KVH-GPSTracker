@@ -13,8 +13,8 @@ import { t } from '../constants/i18n.js'
 // NOTE: keep this in sync with SMS_DEFAULT in pages/GPSDevices.jsx — both
 // point new trackers at wherever the live tcp_server.py currently runs.
 const DEFAULT_APN      = 'smart'
-const DEFAULT_IP       = '189.31.81.229'
-const DEFAULT_PORT     = '443'
+const DEFAULT_IP       = '167.99.67.243'
+const DEFAULT_PORT     = '5023'
 const DEFAULT_INTERVAL = '10'
 
 // Each command gets its own icon + accent so the block reads as four

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android blocks plain-HTTP ("cleartext") traffic by default from API 28
+  onward. The KVH GPS Fleet server doesn't have a domain/HTTPS set up yet,
+  so this explicitly allows cleartext ONLY for that one server's IP --
+  if/when the site moves to a domain + HTTPS, update this value (and
+  MainActivity.java's SITE_URL) together, and you can delete this file
+  and the android:usesCleartextTraffic line in AndroidManifest.xml entirely.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">167.99.67.243</domain>
+    </domain-config>
+</network-security-config>
