@@ -54,11 +54,6 @@ function vehicleIcon(course = 0, color = '#1B6BB5') {
 }
 
 const todayStr = () => new Date().toISOString().slice(0, 10)
-const addDays = (dateStr, n) => {
-  const d = new Date(dateStr + 'T00:00:00')
-  d.setDate(d.getDate() + n)
-  return d.toISOString().slice(0, 10)
-}
 
 /* ── Skeleton: route log list ─────────────────────────────────── */
 function RouteLogSkeleton() {
@@ -333,7 +328,12 @@ export default function History() {
   const { data:vehicles, loading:vehiclesLoading } = useApi(api.vehicles.list)
 
   const [selectedIMEI, setSelectedIMEI] = useState('')
-  const [selectedDate, setSelectedDate] = useState(todayStr())
+  // Date range for playback -- "from that day to that day" -- instead of
+  // only ever a single day. Both start at today; picking a "From" date
+  // after the current "To" pushes "To" along with it, and vice versa, so
+  // the range can never invert.
+  const [startDate,    setStartDate]    = useState(todayStr())
+  const [endDate,      setEndDate]      = useState(todayStr())
   const [route,        setRoute]        = useState([])
   const [routeIdx,     setRouteIdx]     = useState(0)
   const [playing,      setPlaying]      = useState(false)
@@ -504,13 +504,17 @@ export default function History() {
   // ── Load Route (with loading state) ─────────────────────────
   const loadRoute = () => {
     setRouteLoading(true)
-    api.vehicles.history(selectedIMEI, selectedDate)
+    api.vehicles.historyRange(selectedIMEI, startDate, endDate)
       .then(logs => {
         const data = (logs || []).map((log, i, arr) => ({
           lat:   parseFloat(log.latitude),
           lng:   parseFloat(log.longitude),
           speed: parseFloat(log.speed) || 0,
           ts:    new Date(log.timestamp).getTime(),
+          // Date on its own (Cambodia-local) -- needed so a multi-day
+          // range can show which day each point falls on, not just the
+          // time of day.
+          date:  new Date(log.timestamp).toLocaleDateString('en-CA', { timeZone: 'Asia/Phnom_Penh' }),
           time:  new Date(log.timestamp).toLocaleTimeString('en-GB', {
                    hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Phnom_Penh',
                  }),
@@ -549,11 +553,11 @@ export default function History() {
       .finally(() => setRouteLoading(false))
   }
 
-  // Auto-load when vehicle/date changes (existing behaviour)
+  // Auto-load when vehicle/date range changes (existing behaviour)
   useEffect(() => {
-    if (!selectedIMEI || !selectedDate) return
+    if (!selectedIMEI || !startDate || !endDate) return
     loadRoute()
-  }, [selectedIMEI, selectedDate, mapReady])
+  }, [selectedIMEI, startDate, endDate, mapReady])
 
   // ── Playback animation ───────────────────────────────────────
   // The marker glides smoothly to each next point (instead of teleporting),
@@ -626,8 +630,12 @@ export default function History() {
   // ── Stats ────────────────────────────────────────────────────
   const maxSpeed  = route.length ? Math.max(...route.map(r => r.speed)) : 0
   const tripDist  = route.length ? (route[route.length - 1].cumKm || 0).toFixed(2) : '0.00'
-  const startTime = route[0]?.time || '--'
-  const endTime   = route[route.length-1]?.time || '--'
+  // A multi-day range needs the date alongside the time (otherwise "08:00
+  // – 08:00" from two different days reads as a zero-length trip).
+  const isMultiDay = startDate !== endDate
+  const fmtWhen = pt => !pt ? '--' : isMultiDay ? `${pt.date} ${pt.time}` : pt.time
+  const startTime = fmtWhen(route[0])
+  const endTime   = fmtWhen(route[route.length-1])
 
   const selectedVehicle = vehicles.find(v => v.imei === selectedIMEI)
 
@@ -661,21 +669,25 @@ export default function History() {
             loading={vehiclesLoading}
           />
 
-          {/* Date navigation — day arrows plus a calendar dropdown that marks
-              which days actually have recorded data */}
+          {/* Date-range navigation — "From" / "To" calendar dropdowns, each
+              marking which days actually have recorded data. Picking a
+              From after the current To (or a To before the current From)
+              drags the other bound along, so the range can never invert. */}
           <div style={{ display:'flex', alignItems:'center', gap:6 }}>
-            <button onClick={() => setSelectedDate(d => addDays(d, -1))} title="Previous day"
-              style={{ width:30, height:30, border:BORDER, borderRadius:8, background:'white', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:C.muted, flexShrink:0 }}>
-              <ChevronLeft size={14}/>
-            </button>
-            <DatePickerDropdown value={selectedDate} onChange={setSelectedDate} imei={selectedIMEI}/>
-            <button onClick={() => setSelectedDate(d => addDays(d, 1))} title="Next day"
-              disabled={selectedDate >= todayStr()}
-              style={{ width:30, height:30, border:BORDER, borderRadius:8, background:'white', cursor: selectedDate >= todayStr() ? 'not-allowed' : 'pointer', display:'flex', alignItems:'center', justifyContent:'center', color: selectedDate >= todayStr() ? '#CBD5E1' : C.muted, flexShrink:0 }}>
-              <ChevronRight size={14}/>
-            </button>
-            {selectedDate !== todayStr() && (
-              <button onClick={() => setSelectedDate(todayStr())}
+            <span style={{ fontSize:11, color:C.faint, fontWeight:600 }}>From</span>
+            <DatePickerDropdown
+              value={startDate}
+              onChange={d => { setStartDate(d); if (d > endDate) setEndDate(d) }}
+              imei={selectedIMEI}
+            />
+            <span style={{ fontSize:11, color:C.faint, fontWeight:600 }}>To</span>
+            <DatePickerDropdown
+              value={endDate}
+              onChange={d => { setEndDate(d); if (d < startDate) setStartDate(d) }}
+              imei={selectedIMEI}
+            />
+            {(startDate !== todayStr() || endDate !== todayStr()) && (
+              <button onClick={() => { setStartDate(todayStr()); setEndDate(todayStr()) }}
                 style={{ padding:'7px 12px', border:'none', borderRadius:8, background:'#EFF6FF', color:C.accent, cursor:'pointer', fontSize:12, fontWeight:700, flexShrink:0 }}>
                 Today
               </button>
@@ -750,9 +762,17 @@ export default function History() {
           ) : (
             <div style={{ flex:1, overflowY:'auto' }}>
               {/* Chronological: earliest fix at top, latest at bottom
-                  (e.g. 1:00pm ... 5:00pm reading down the list). */}
+                  (e.g. 1:00pm ... 5:00pm reading down the list). For a
+                  multi-day range, a sticky day divider marks where each
+                  calendar day's points begin. */}
               {route.map((pt, i) => (
-                <div key={i} ref={el => rowRefs.current[i] = el} onClick={() => moveTo(i)}
+                <div key={i}>
+                {isMultiDay && (i === 0 || pt.date !== route[i-1].date) && (
+                  <div style={{ padding:'6px 14px', background:'#F8FAFC', borderBottom:'1px solid #F1F5F9', color:C.faint, fontSize:11, fontWeight:700, position:'sticky', top:0, zIndex:1 }}>
+                    {pt.date}
+                  </div>
+                )}
+                <div ref={el => rowRefs.current[i] = el} onClick={() => moveTo(i)}
                   style={{ display:'flex', gap:10, padding:'10px 14px', borderBottom: i < route.length - 1 ? '1px solid #F8FAFC' : 'none', cursor:'pointer', background: routeIdx===i ? C.accentL : 'transparent', borderLeft:'3px solid '+(routeIdx===i ? C.accent : 'transparent'), transition:'all .15s' }}
                   onMouseEnter={e => { if (routeIdx!==i) e.currentTarget.style.background=C.bg }}
                   onMouseLeave={e => { if (routeIdx!==i) e.currentTarget.style.background='transparent' }}>
@@ -778,6 +798,7 @@ export default function History() {
                       {pt.lat.toFixed(4)}, {pt.lng.toFixed(4)} &middot; {pt.cumKm.toFixed(2)} km
                     </div>
                   </div>
+                </div>
                 </div>
               ))}
             </div>
@@ -852,8 +873,8 @@ export default function History() {
               <div style={{ color:C.faint, fontSize:10, marginBottom:6 }}>Current Position</div>
               <div style={{ display:'flex', gap:16 }}>
                 <div>
-                  <div style={{ color:C.faint, fontSize:10 }}>Time</div>
-                  <div style={{ color:C.navy, fontWeight:700, fontSize:14 }}>{cur.time}</div>
+                  <div style={{ color:C.faint, fontSize:10 }}>{isMultiDay ? 'Date & Time' : 'Time'}</div>
+                  <div style={{ color:C.navy, fontWeight:700, fontSize:14 }}>{fmtWhen(cur)}</div>
                 </div>
                 <div>
                   <div style={{ color:C.faint, fontSize:10 }}>Speed</div>
@@ -898,7 +919,7 @@ export default function History() {
             {/* Vehicle info */}
             <div style={{ minWidth:160, flexShrink:0 }}>
               <div style={{ color:C.navy, fontWeight:700, fontSize:13 }}>{selectedVehicle?.name || 'Vehicle'}</div>
-              <div style={{ color:C.muted, fontSize:11 }}>{selectedDate}</div>
+              <div style={{ color:C.muted, fontSize:11 }}>{startDate === endDate ? startDate : `${startDate} → ${endDate}`}</div>
             </div>
 
             {/* Progress bar */}
@@ -917,9 +938,9 @@ export default function History() {
                 <div style={{ position:'absolute', top:'50%', left: (routeIdx / Math.max(route.length-1,1) * 100) + '%', transform:'translate(-50%,-50%)', width:14, height:14, borderRadius:'50%', background:'white', border:'2px solid '+C.accent, boxShadow:'0 1px 4px rgba(0,0,0,.2)' }}/>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', marginTop:4 }}>
-                <span style={{ color:C.faint, fontSize:10 }}>{route[0]?.time}</span>
+                <span style={{ color:C.faint, fontSize:10 }}>{startTime}</span>
                 <span style={{ color:C.faint, fontSize:10 }}>Point {routeIdx+1} / {route.length}</span>
-                <span style={{ color:C.faint, fontSize:10 }}>{route[route.length-1]?.time}</span>
+                <span style={{ color:C.faint, fontSize:10 }}>{endTime}</span>
               </div>
             </div>
 

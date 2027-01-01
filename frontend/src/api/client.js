@@ -92,6 +92,9 @@ export const api = {
       }
     },
     history:    (imei, date)  => get(`/vehicles/${imei}/history/${date ? `?date=${date}` : ''}`),
+    // Multi-day playback -- "from that day to that day" -- as opposed to
+    // the single-day `history` above.
+    historyRange: (imei, startDate, endDate) => get(`/vehicles/${imei}/history/?start_date=${startDate}&end_date=${endDate}`),
     historyDates: (imei, month) => get(`/vehicles/${imei}/history-dates/?month=${month}`),
     recentTrack: (imei, minutes=15) => get(`/vehicles/${imei}/recent-track/?minutes=${minutes}`),
     receiveGPS: (data)       => post('/vehicles/receive-gps/', data),

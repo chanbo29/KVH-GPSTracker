@@ -142,16 +142,41 @@ class VehicleViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'])
     def history(self, request, imei=None):
-        vehicle = self.get_object()
-        date    = request.query_params.get('date')
-        logs    = GPSLog.objects.filter(imei=vehicle.imei)
-        if date:
-            # Not timestamp__date=date: that relies on MySQL's CONVERT_TZ()
-            # to translate the UTC-stored timestamp into Asia/Phnom_Penh,
-            # which silently returns NULL (so the filter matches nothing)
-            # unless MySQL's timezone tables have been loaded on the server.
-            # Computing the local day's start/end in Python and filtering
-            # with a plain range comparison sidesteps that dependency.
+        vehicle    = self.get_object()
+        date       = request.query_params.get('date')
+        start_date = request.query_params.get('start_date')
+        end_date   = request.query_params.get('end_date')
+        logs       = GPSLog.objects.filter(imei=vehicle.imei)
+
+        # Either a single `date` (original, single-day playback) or a
+        # `start_date`/`end_date` pair (multi-day playback, added later --
+        # "from that day to that day" instead of only ever one day at a
+        # time). Not timestamp__date=date / timestamp__date__range=(...):
+        # those rely on MySQL's CONVERT_TZ() to translate the UTC-stored
+        # timestamp into Asia/Phnom_Penh, which silently returns NULL (so
+        # the filter matches nothing) unless MySQL's timezone tables have
+        # been loaded on the server. Computing the local range's start/end
+        # in Python and filtering with a plain range comparison sidesteps
+        # that dependency.
+        if start_date or end_date:
+            if not (start_date and end_date):
+                return Response({'date': ['Provide both start_date and end_date.']}, status=400)
+            try:
+                day_start = datetime.datetime.strptime(start_date, '%Y-%m-%d').date()
+                day_end   = datetime.datetime.strptime(end_date, '%Y-%m-%d').date()
+            except ValueError:
+                return Response({'date': ['Use YYYY-MM-DD.']}, status=400)
+            if day_end < day_start:
+                day_start, day_end = day_end, day_start
+            start = CAMBODIA_TZ.localize(datetime.datetime.combine(day_start, datetime.time.min))
+            end   = CAMBODIA_TZ.localize(datetime.datetime.combine(day_end, datetime.time.min)) + datetime.timedelta(days=1)
+            logs  = logs.filter(timestamp__gte=start, timestamp__lt=end)
+            # A multi-day range needs a much higher cap than one day ever
+            # did -- several trackers phoning in every few seconds over a
+            # week of playback would otherwise get cut off after a few
+            # hours of the first day.
+            cap = 5000
+        elif date:
             try:
                 day = datetime.datetime.strptime(date, '%Y-%m-%d').date()
             except ValueError:
@@ -159,11 +184,14 @@ class VehicleViewSet(viewsets.ModelViewSet):
             start = CAMBODIA_TZ.localize(datetime.datetime.combine(day, datetime.time.min))
             end   = start + datetime.timedelta(days=1)
             logs  = logs.filter(timestamp__gte=start, timestamp__lt=end)
+            cap = 500
+        else:
+            cap = 500
         # GPSLog's default ordering (Meta.ordering = ['-timestamp']) is
         # newest-first, which is right for live/alert views but wrong for
         # History playback, which needs oldest-first (morning -> night).
         logs = logs.order_by('timestamp')
-        return Response(GPSLogSerializer(logs[:500], many=True).data)
+        return Response(GPSLogSerializer(logs[:cap], many=True).data)
 
     @action(detail=True, methods=['get'], url_path='history-dates')
     def history_dates(self, request, imei=None):
