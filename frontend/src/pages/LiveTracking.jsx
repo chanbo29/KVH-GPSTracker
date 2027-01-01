@@ -452,10 +452,10 @@ export default function LiveTracking() {
       infoWins.current[imei]?.setVisible(zoomLevel >= CLUSTER_LABEL_ZOOM && !hiddenLabelsRef.current.has(imei) && !prevGrouped.current.has(imei))
     })
   }, [zoomLevel])
-  // Which vehicles' floating map labels are checked "on" in the sidebar
-  // (Traccar-style multi-select) -- unchecking a vehicle hides its label
-  // clutter on the map while leaving its colored pin in place. Empty set
-  // means "show every label", so a fresh session looks exactly as before.
+  // Which vehicles' pins + floating map labels are checked "on" in the
+  // sidebar (Traccar-style multi-select) -- unchecking a vehicle removes
+  // its marker from the map entirely, not just its label. Empty set means
+  // "show everything", so a fresh session looks exactly as before.
   // hiddenLabels is a Set keyed by vehicle imei -- but a vehicle with no GPS
   // device attached has no imei (null/''), so every such vehicle would share
   // the SAME key and toggling one would silently toggle all of them. Devices
@@ -481,6 +481,14 @@ export default function LiveTracking() {
     try { localStorage.setItem(hiddenLabelsStorageKey(), JSON.stringify([...hiddenLabels])) } catch {}
     Object.keys(infoWins.current).forEach(imei => {
       infoWins.current[imei]?.setVisible(zoomLevelRef.current >= CLUSTER_LABEL_ZOOM && !hiddenLabels.has(imei) && !prevGrouped.current.has(imei))
+    })
+    // Pull a just-hidden vehicle's pin off the map (and out of clustering),
+    // and put a just-unhidden one back. addMarker/removeMarker are both
+    // no-ops if the marker's already in the state they're asked for, so
+    // this is safe to run on every toggle without tracking extra state.
+    Object.keys(markers.current).forEach(imei => {
+      if (hiddenLabels.has(imei)) clusterer.current?.removeMarker(markers.current[imei])
+      else clusterer.current?.addMarker(markers.current[imei])
     })
   }, [hiddenLabels])
   const toggleLabel = (imei) => {
@@ -765,7 +773,7 @@ export default function LiveTracking() {
           gmap.current.setZoom(18)
         })
         markers.current[v.imei] = m
-        clusterer.current?.addMarker(m)
+        if (!hiddenLabelsRef.current.has(v.imei)) clusterer.current?.addMarker(m)
 
         // Custom floating label, shown automatically as soon as the marker
         // exists — no click needed — gliding smoothly with the pin.
@@ -938,14 +946,14 @@ export default function LiveTracking() {
           border:     isSel ? `1.5px solid ${T.blue}` : '1.5px solid '+T.border,
         }}>
 
-        {/* Show/hide this vehicle's floating map label -- pin stays put
-            either way, this just declutters the map on request. */}
+        {/* Show/hide this vehicle on the map entirely -- both its pin and
+            its floating label -- to declutter the map on request. */}
         <input
           type="checkbox"
           checked={!hiddenLabels.has(labelKey(v))}
           onClick={e => e.stopPropagation()}
           onChange={() => toggleLabel(labelKey(v))}
-          title="Show label on map"
+          title="Show on map"
           style={{ flexShrink:0, width:16, height:16, cursor:'pointer', accentColor:T.blue }}
         />
 
