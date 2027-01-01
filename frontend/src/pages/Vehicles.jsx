@@ -444,8 +444,8 @@ export default function Vehicles({ onNavigate }) {
                     <td style={{ padding:'14px 20px' }}>
                       <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
                         <MiniStat icon={Gauge}   value={`${Math.round(v.speed||0)} km/h`} color={v.speed>0?G:'#94A3B8'}/>
-                        <MiniStat icon={Battery} value={`${v.battery||0}%`}               color={v.battery<20?R:G}/>
-                        <MiniStat icon={Wifi}    value={`${v.signal||0}/5`}                color={B}/>
+                        <MiniStat icon={Battery} value={v.battery==null?'—':`${v.battery}%`} color={v.battery==null?'#94A3B8':v.battery<20?R:G}/>
+                        <MiniStat icon={Wifi}    value={v.signal==null?'—':`${v.signal}/4`}  color={v.signal==null?'#94A3B8':B}/>
                       </div>
                     </td>
 

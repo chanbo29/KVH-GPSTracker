@@ -1290,18 +1290,18 @@ export default function LiveTracking() {
                   {/* Battery + signal — one inline line, not two boxes */}
                   <div style={{ display:'flex', alignItems:'center', gap:14 }}>
                     <div style={{ display:'flex', alignItems:'center', gap:6 }}>
-                      <Battery size={14} color={selected.battery<20?T.red:T.muted}/>
-                      <span style={{ fontSize:13.5, fontWeight:700, color:selected.battery<20?T.red:T.navy, fontVariantNumeric:'tabular-nums' }}>{selected.battery||0}%</span>
+                      <Battery size={14} color={selected.battery!=null && selected.battery<20?T.red:T.muted}/>
+                      <span style={{ fontSize:13.5, fontWeight:700, color:selected.battery==null?T.faint:selected.battery<20?T.red:T.navy, fontVariantNumeric:'tabular-nums' }}>{selected.battery==null ? '—' : `${selected.battery}%`}</span>
                     </div>
                     <div style={{ width:1, height:14, background:T.border }}/>
                     <div style={{ display:'flex', alignItems:'center', gap:6 }}>
                       <Wifi size={14} color={T.muted}/>
                       <div style={{ display:'flex', gap:2 }}>
-                        {[1,2,3,4,5].map(i=>(
+                        {[1,2,3,4].map(i=>(
                           <div key={i} style={{ width:3, height:3+i*1.8, borderRadius:1, background:i<=(selected.signal||0)?T.blue:T.border, alignSelf:'flex-end' }}/>
                         ))}
                       </div>
-                      <span style={{ fontSize:12, color:T.muted }}>{selected.signal||0}/5</span>
+                      <span style={{ fontSize:12, color:T.muted }}>{selected.signal==null ? '—' : `${selected.signal}/4`}</span>
                     </div>
                   </div>
 
@@ -1322,7 +1322,7 @@ export default function LiveTracking() {
                       <div style={{ display:'flex', alignItems:'center', gap:9 }}>
                         <Clock size={14} color={T.muted} style={{ flexShrink:0 }}/>
                         <span style={{ fontSize:12.5, color:T.muted }}>
-                          {selected.last_update ? new Date(selected.last_update).toLocaleString() : '—'}
+                          GPS: {selected.last_update ? new Date(selected.last_update).toLocaleString() : '—'}
                           {/* Ticks up live (via the same 1s `tick` that drives the status
                               duration) so this reads as "9m ago" and keeps counting even
                               between 5s data polls -- instead of looking frozen whenever
@@ -1332,6 +1332,20 @@ export default function LiveTracking() {
                           )}
                         </span>
                       </div>
+                      {/* When the tracker last contacted the server at all. A
+                          parked tracker stays connected without sending new GPS
+                          fixes, so this is what shows the device is alive. */}
+                      {selected.last_seen && (
+                        <div style={{ display:'flex', alignItems:'center', gap:9 }}>
+                          <Wifi size={14} color={T.muted} style={{ flexShrink:0 }}/>
+                          <span style={{ fontSize:12.5, color:T.muted }}>
+                            Device: {new Date(selected.last_seen).toLocaleString()}
+                            {sinceLabel(selected.last_seen) && (
+                              <span style={{ color:T.faint }}> &middot; {sinceLabel(selected.last_seen)} ago</span>
+                            )}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div style={{ display:'flex', alignItems:'center', gap:9 }}>

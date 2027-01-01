@@ -53,7 +53,8 @@ function vehicleIcon(course = 0, color = '#1B6BB5') {
   }
 }
 
-const todayStr = () => new Date().toISOString().slice(0, 10)
+// Cambodia's calendar day -- a UTC date is still "yesterday" until 7am here.
+const todayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Phnom_Penh' })
 
 /* ── Skeleton: route log list ─────────────────────────────────── */
 function RouteLogSkeleton() {
@@ -96,12 +97,13 @@ function VehiclePicker({ vehicles, value, onChange, loading }) {
   const wrapRef = useRef(null)
   const inputRef = useRef(null)
 
-  const selected = vehicles.find(v => v.imei === value)
+  const selected = value ? vehicles.find(v => v.imei === value) : undefined
 
   const filtered = vehicles.filter(v => {
     const q = search.toLowerCase()
     return !q || v.name?.toLowerCase().includes(q) || v.plate?.toLowerCase().includes(q) || v.owner?.toLowerCase().includes(q)
-  })
+  // Vehicles with a tracker first -- the rest have no history to load
+  }).sort((a, b) => !!b.imei - !!a.imei)
 
   useEffect(() => {
     const onClickOutside = e => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false) }
@@ -155,13 +157,16 @@ function VehiclePicker({ vehicles, value, onChange, loading }) {
               </div>
             ) : filtered.map(v => (
               <button
-                key={v.imei}
+                // Not the IMEI: most vehicles have none, and sharing one empty key
+                // left stale rows on screen while searching.
+                key={v.vehicle_id}
+                disabled={!v.imei}
                 onClick={() => { onChange(v.imei); setOpen(false) }}
                 style={{
                   width:'100%', display:'flex', alignItems:'center', gap:10, padding:'9px 14px',
-                  border:'none', background: v.imei === value ? '#EFF6FF' : 'white', cursor:'pointer', textAlign:'left',
+                  border:'none', background: v.imei && v.imei === value ? '#EFF6FF' : 'white', cursor: v.imei ? 'pointer' : 'default', opacity: v.imei ? 1 : .5, textAlign:'left',
                 }}
-                onMouseEnter={e => { if (v.imei !== value) e.currentTarget.style.background = '#F8FAFC' }}
+                onMouseEnter={e => { if (v.imei && v.imei !== value) e.currentTarget.style.background = '#F8FAFC' }}
                 onMouseLeave={e => { if (v.imei !== value) e.currentTarget.style.background = 'white' }}
               >
                 <div style={{ width:28, height:28, borderRadius:8, background:'#EFF6FF', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
@@ -172,6 +177,7 @@ function VehiclePicker({ vehicles, value, onChange, loading }) {
                   <div style={{ fontSize:11, color:'#94A3B8' }}>
                     <span style={{ fontFamily:'monospace' }}>{v.plate}</span>
                     {v.owner && v.owner !== 'Unassigned' && <span> · {v.owner}</span>}
+                    {!v.imei && <span> · No GPS device</span>}
                   </div>
                 </div>
               </button>

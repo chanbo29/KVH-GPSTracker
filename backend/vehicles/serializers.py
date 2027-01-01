@@ -45,10 +45,12 @@ class VehicleSerializer(serializers.ModelSerializer):
         fields = ['vehicle_id', 'imei', 'name', 'type', 'plate',
                   'brand', 'model', 'color', 'location', 'distance_unit',
                   'fuel_type', 'notes', 'photo',
-                  'owner', 'group', 'status', 'live_status', 'battery', 'signal',
+                  'owner', 'group', 'status', 'live_status', 'battery', 'signal', 'last_seen',
                   'lat', 'lng', 'speed', 'last_update', 'status_since',
                   'created_at', 'updated_at']
+        # battery/signal/last_seen only ever come from the tracker itself.
         read_only_fields = ['vehicle_id', 'created_at', 'updated_at',
+                            'battery', 'signal', 'last_seen',
                             'lat', 'lng', 'speed', 'last_update', 'status_since', 'live_status']
         extra_kwargs = {
             'imei':    { 'required': False, 'allow_null': True, 'allow_blank': True, 'default': None },
@@ -61,8 +63,6 @@ class VehicleSerializer(serializers.ModelSerializer):
             'notes':   { 'required': False, 'default': '',            'allow_blank': True },
             'photo':   { 'required': False, 'allow_null': True,       'allow_blank': True, 'default': None },
             'owner':   { 'required': False, 'default': 'Unassigned',  'allow_blank': True },
-            'battery': { 'required': False, 'default': 100     },
-            'signal':  { 'required': False, 'default': 4       },
             'status':  { 'required': False, 'default': 'parked'},
             'type':    { 'required': False, 'default': 'car'   },
             'plate':   { 'required': False, 'default': '',      'allow_blank': True },
@@ -150,14 +150,23 @@ class ReceiveGPSSerializer(serializers.Serializer):
     direction  = serializers.FloatField(default=0)
     altitude   = serializers.FloatField(default=0)
     satellites = serializers.IntegerField(default=0)
-    battery    = serializers.IntegerField(default=100)
-    signal     = serializers.IntegerField(default=4)
+    # No defaults: GT06 GPS packets don't carry these, and a default here
+    # would overwrite the real heartbeat reading on every single fix.
+    battery    = serializers.IntegerField(required=False, allow_null=True, min_value=0, max_value=100)
+    signal     = serializers.IntegerField(required=False, allow_null=True, min_value=0, max_value=4)
     # The device's own GPS fix time ("YYYY-MM-DD HH:MM:SS", UTC, from the
     # GT06 packet) -- optional so older/other senders without it still work.
     # Without this, every point (including a multi-day backlog dumped on
     # reconnect) got stamped with the server's receipt time, making stale
     # replayed history look like a live position update.
     timestamp  = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
+
+
+class DeviceStatusSerializer(serializers.Serializer):
+    imei    = serializers.CharField(max_length=15)
+    status  = serializers.CharField(max_length=20, required=False)
+    battery = serializers.IntegerField(required=False, allow_null=True, min_value=0, max_value=100)
+    signal  = serializers.IntegerField(required=False, allow_null=True, min_value=0, max_value=4)
 
 
 class DriverSerializer(serializers.ModelSerializer):

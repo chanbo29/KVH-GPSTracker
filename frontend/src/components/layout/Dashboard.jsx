@@ -196,7 +196,7 @@ export default function Dashboard() {
                           <Gauge size={11} /> {Math.round(v.speed || 0)} km/h
                         </span>
                         <span style={{ display:'flex', alignItems:'center', gap:4 }}>
-                          <span>🔋</span> {v.battery}%
+                          <span>🔋</span> {v.battery==null ? '—' : `${v.battery}%`}
                         </span>
                         {v.owner && v.owner !== 'Unassigned' && (
                           <span style={{ display:'flex', alignItems:'center', gap:4 }}>

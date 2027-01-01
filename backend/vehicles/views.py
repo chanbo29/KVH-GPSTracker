@@ -23,7 +23,7 @@ from .serializers import (
 
 from .models import Vehicle, GPSLog, Driver, Alert, GPSDevice, Client, Geofence
 from .serializers import (
-    VehicleSerializer, GPSLogSerializer, ReceiveGPSSerializer,
+    VehicleSerializer, GPSLogSerializer, ReceiveGPSSerializer, DeviceStatusSerializer,
     DriverSerializer, AlertSerializer, GPSDeviceSerializer,
     ClientSerializer, GeofenceSerializer,
 )
@@ -217,6 +217,28 @@ class VehicleViewSet(viewsets.ModelViewSet):
         days = sorted({ts.astimezone(CAMBODIA_TZ).date().isoformat() for ts in timestamps})
         return Response(days)
 
+    # Called by tcp_server.py on tracker login, heartbeat and disconnect, so
+    # it stays open for the same reason as receive-gps below. Stores the
+    # tracker's real battery/signal and when it was last heard from. The
+    # online/offline `status` is not written to Vehicle.status, which holds
+    # moving/stopped/parked.
+    @action(detail=False, methods=['post'], url_path='device-status',
+            authentication_classes=[], permission_classes=[AllowAny])
+    def device_status(self, request):
+        ser = DeviceStatusSerializer(data=request.data)
+        if not ser.is_valid():
+            return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
+        d = ser.validated_data
+        fields = {k: d[k] for k in ('battery', 'signal') if d.get(k) is not None}
+        if d.get('status') != 'offline':   # a disconnect isn't contact
+            fields['last_seen'] = timezone.now()
+        vehicles = Vehicle.objects.filter(imei=d['imei'])
+        if not vehicles.exists():
+            return Response({'error': f"IMEI {d['imei']} not registered."}, status=404)
+        if fields:
+            vehicles.update(**fields)
+        return Response({'status': 'ok', 'imei': d['imei']})
+
     # Called directly by the GPS trackers' own backend relay (not a
     # logged-in Client), so this one endpoint must stay open even
     # after the rest of the API requires a token -- otherwise every
@@ -280,7 +302,8 @@ class VehicleViewSet(viewsets.ModelViewSet):
         # 'moving'.
         now = timezone.now()
         is_slow = d['speed'] <= 5
-        update_fields = {'battery': d['battery'], 'signal': d['signal']}
+        update_fields = {'last_seen': now}
+        update_fields.update({k: d[k] for k in ('battery', 'signal') if d.get(k) is not None})
 
         if is_slow:
             if vehicle.status == 'moving':

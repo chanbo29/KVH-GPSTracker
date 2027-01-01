@@ -191,6 +191,15 @@ def parse_packet(data: bytes):
     # ── 0x13 HEARTBEAT ───────────────────────────────────────
     elif protocol == 0x13:
         result['type'] = 'heartbeat'
+        # Content: terminal info (1 byte), voltage level 0-6 (1), GSM signal
+        # 0-4 (1), alarm/language (2). Out-of-range values are dropped
+        # rather than shown as a made-up reading.
+        content = data[4 : 4 + max(pkt_len - 5, 0)]   # minus protocol, serial, CRC
+        if len(content) >= 3:
+            if content[1] <= 6:
+                result['battery'] = round(content[1] * 100 / 6)
+            if content[2] <= 4:
+                result['signal'] = content[2]
 
     # ── 0x16 ALARM ───────────────────────────────────────────
     elif protocol == 0x16:
@@ -233,15 +242,17 @@ def api_update_gps(imei: str, lat: float, lng: float, speed: int, course: int, s
     except Exception as e:
         print(f'⚠️  receive-gps API call failed: {e}')
 
-def api_update_device_status(imei: str, status: str):
+def api_update_device_status(imei: str, status: str, battery: int = None, signal: int = None):
     try:
-        requests.post(
+        resp = requests.post(
             f'{API_BASE}/vehicles/device-status/',
-            json={ 'imei':imei, 'status':status },
+            json={ 'imei':imei, 'status':status, 'battery':battery, 'signal':signal },
             timeout=3,
         )
-    except Exception:
-        pass
+        if resp.status_code >= 400:
+            print(f'⚠️  device-status API rejected update ({resp.status_code}): {resp.text[:200]}')
+    except Exception as e:
+        print(f'⚠️  device-status API call failed: {e}')
 
 # ── Handle one connected client ────────────────────────────────
 def handle_client(conn: socket.socket, addr):
@@ -309,8 +320,10 @@ def handle_client(conn: socket.socket, addr):
 
                 # ── HEARTBEAT ──────────────────────────────────
                 elif t == 'heartbeat':
-                    log(f'💓 Heartbeat — {imei or ip}')
+                    log(f'💓 Heartbeat — {imei or ip} | battery={pkt.get("battery")}% signal={pkt.get("signal")}/4')
                     conn.send(build_response(0x13, pkt['serial']))
+                    if imei:
+                        api_update_device_status(imei, 'online', pkt.get('battery'), pkt.get('signal'))
 
                 # ── ALARM ──────────────────────────────────────
                 elif t == 'alarm':

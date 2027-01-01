@@ -28,7 +28,7 @@ function infoHTML(v) {
     <div style="background:#F8FAFC;border-radius:6px;padding:6px 10px;margin-bottom:8px;font-family:monospace;font-size:11px;color:#475569">📡 ${v.imei}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
       <div style="background:#F8FAFC;border-radius:6px;padding:6px 8px"><div style="color:#94A3B8;font-size:10px">Speed</div><div style="font-weight:700;font-size:13px;color:#0F172A">${Math.round(v.speed ?? 0)} km/h</div></div>
-      <div style="background:#F8FAFC;border-radius:6px;padding:6px 8px"><div style="color:#94A3B8;font-size:10px">Battery</div><div style="font-weight:700;font-size:13px;color:#0F172A">${v.battery}%</div></div>
+      <div style="background:#F8FAFC;border-radius:6px;padding:6px 8px"><div style="color:#94A3B8;font-size:10px">Battery</div><div style="font-weight:700;font-size:13px;color:#0F172A">${v.battery==null ? '—' : v.battery+'%'}</div></div>
     </div>
     <div style="text-align:center;padding:5px;border-radius:6px;background:${sc}15;color:${sc};font-size:11px;font-weight:700">${SI[v.status]} ${v.status?.toUpperCase()}</div>
   </div>`

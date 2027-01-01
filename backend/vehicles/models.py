@@ -29,8 +29,13 @@ class Vehicle(models.Model):
     # sharp turn, traffic). Cleared once the vehicle is confirmed stopped
     # or speeds back up.
     slow_since = models.DateTimeField(null=True, blank=True, db_column='SlowSince')
-    battery    = models.SmallIntegerField(default=100, db_column='Battery')
-    signal     = models.SmallIntegerField(default=4,   db_column='Signal')
+    # Reported by the tracker's own heartbeat. NULL means "never reported" --
+    # the UI shows a dash rather than an invented reading.
+    battery    = models.SmallIntegerField(null=True, blank=True, db_column='Battery')  # percent
+    signal     = models.SmallIntegerField(null=True, blank=True, db_column='Signal')   # GT06 GSM level, 0-4
+    # Last time the tracker contacted the server at all (login, heartbeat or
+    # GPS). A parked tracker keeps sending heartbeats without new GPS fixes.
+    last_seen  = models.DateTimeField(null=True, blank=True, db_column='LastSeen')
     created_at = models.DateTimeField(auto_now_add=True, db_column='CreatedAt')
     updated_at = models.DateTimeField(auto_now=True,     db_column='UpdatedAt')
 

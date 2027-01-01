@@ -672,7 +672,7 @@ function TrackingScreen() {
               </button>
             </Row>
             <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:8, marginBottom:12 }}>
-              {[[t('mobile.speed'),Math.round(sel.speed||0)+' km/h',Gauge],[t('mobile.battery'),sel.battery+'%',Battery],[t('mobile.signal'),sel.signal+'/5',Wifi]].map(([l,v,Icon])=>(
+              {[[t('mobile.speed'),Math.round(sel.speed||0)+' km/h',Gauge],[t('mobile.battery'),sel.battery==null?'—':sel.battery+'%',Battery],[t('mobile.signal'),sel.signal==null?'—':sel.signal+'/4',Wifi]].map(([l,v,Icon])=>(
                 <div key={l} style={{ background:C.bg, borderRadius:10, padding:'10px 6px', textAlign:'center' }}>
                   <Icon size={15} color={C.blue} style={{ margin:'0 auto 5px' }}/>
                   <div style={{ color:C.navy, fontWeight:700, fontSize:13 }}>{v}</div>
@@ -769,7 +769,7 @@ function VehiclesScreen() {
                     <Pill label={tStatus(vStatus(v))+sinceSuffix(v)} color={sc(vStatus(v))} bg={sb(vStatus(v))}/>
                   </Row>
                   <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:6 }}>
-                    {[[t('mobile.speed'),Math.round(v.speed||0)+' km/h',Gauge,v.speed>0?C.green:C.faint],[t('mobile.battery'),v.battery+'%',Battery,v.battery<20?C.red:C.green],[t('mobile.signal'),v.signal+'/5',Wifi,C.blue],['IMEI','..'+v.imei?.slice(-4),Cpu,C.muted]].map(([l,val,Icon,col])=>(
+                    {[[t('mobile.speed'),Math.round(v.speed||0)+' km/h',Gauge,v.speed>0?C.green:C.faint],[t('mobile.battery'),v.battery==null?'—':v.battery+'%',Battery,v.battery==null?C.faint:v.battery<20?C.red:C.green],[t('mobile.signal'),v.signal==null?'—':v.signal+'/4',Wifi,C.blue],['IMEI','..'+v.imei?.slice(-4),Cpu,C.muted]].map(([l,val,Icon,col])=>(
                       <div key={l} style={{ background:C.bg, borderRadius:9, padding:'8px 4px', textAlign:'center' }}>
                         <Icon size={13} color={col} style={{ margin:'0 auto 3px' }}/>
                         <div style={{ color:C.navy, fontWeight:700, fontSize:11, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{val}</div>
