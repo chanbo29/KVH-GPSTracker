@@ -7,15 +7,14 @@ import socket, threading, struct, requests, json
 from datetime import datetime
 
 HOST     = '0.0.0.0'
-# 2026-11-10: switched back to 443. Confirmed via an external port checker
-# (yougetsignal.com) that the VPS host's (Daun Penh Data Center) network
-# firewall silently FILTERS inbound 5023 even though our own ufw/iptables
-# allow it -- port 443 came back "closed" (i.e. reachable, just nothing
-# listening) instead of "filtered", so it's actually open at their edge.
-# nginx only binds :80 (see deploy/nginx.conf), so 443 is free for this.
-# Devices must be SMS-reconfigured to SERVER,0,208.122.29.50,443,0# to match.
-# Don't change this port without re-sending that SMS to every tracker.
-PORT     = 443
+# 2027-01-01: migrated to the new company VPS (167.99.67.243). Confirmed via
+# an external reachability test (PowerShell Test-NetConnection from outside)
+# that 5023 IS open on this host's network edge -- unlike the old VPS, which
+# silently filtered it (see git history for that old 443 workaround). Moved
+# back to 5023 so port 443 stays free for HTTPS if gpsfleet.tech is set up
+# later. Devices must be SMS-reconfigured to SERVER,0,167.99.67.243,5023,0#
+# to match. Don't change this port without re-sending that SMS to every tracker.
+PORT     = 5023
 API_BASE = 'http://127.0.0.1:8000/api'
 # 2026-11-11: both test devices were sending exactly ONE heartbeat per
 # connection then nothing else, getting cut by this timeout at ~120s, then
