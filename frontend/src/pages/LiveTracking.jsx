@@ -884,8 +884,12 @@ export default function LiveTracking() {
   },[fetch,syncMarkers,declutterLabels])
 
   const focus = v => {
+    // Nothing to show or pan to for a vehicle with no GPS fix yet -- opening
+    // its detail panel would just read "Waiting for GPS signal..." with a
+    // blank map, so clicking one of these in the list does nothing.
+    if (!v.lat || parseFloat(v.lat) === 0) return
     setSelected(v)
-    if(gmap.current&&v.lat&&parseFloat(v.lat)!==0){
+    if(gmap.current){
       gmap.current.panTo({ lat:parseFloat(v.lat), lng:parseFloat(v.lng) })
       gmap.current.setZoom(18)
     }
@@ -937,11 +941,12 @@ export default function LiveTracking() {
     const ds   = dispStatus(v)
     const s    = st(ds)
     const isSel= selected?.vehicle_id != null && selected.vehicle_id === v.vehicle_id
+    const hasFix = v.lat && parseFloat(v.lat) !== 0
     return (
       <div key={v.imei}
         className={isSel?'':'kvh-vrow'}
         onClick={()=>isSel ? setSelected(null) : focus(v)}
-        style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 10px', marginBottom:3, borderRadius:10, cursor:'pointer',
+        style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 10px', marginBottom:3, borderRadius:10, cursor: hasFix ? 'pointer' : 'default',
           background: isSel ? T.blueL : 'white',
           border:     isSel ? `1.5px solid ${T.blue}` : '1.5px solid '+T.border,
         }}>
