@@ -969,7 +969,7 @@ export default function LiveTracking() {
           type="checkbox"
           checked={!hiddenLabels.has(labelKey(v))}
           onClick={e => e.stopPropagation()}
-          onChange={() => toggleLabel(labelKey(v))}
+          onChange={() => hiddenLabels.has(labelKey(v)) ? focus(v) : deselect(v)}
           title="Show on map"
           style={{ flexShrink:0, width:16, height:16, cursor:'pointer', accentColor:T.blue }}
         />
